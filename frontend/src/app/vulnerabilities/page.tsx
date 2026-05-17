@@ -167,7 +167,7 @@ export default function VulnerabilitiesPage() {
           {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm">{error}</div>}
 
           <div className="bg-dark-card border border-dark-border rounded-xl overflow-hidden">
-            <div className="p-6 border-b border-dark-border flex items-center justify-between">
+            <div className="p-6 border-b border-dark-border flex items-center justify-between flex-wrap gap-3">
               <div className="flex items-center space-x-4">
                 {/* 数据来源 Tab 切换 */}
                 <div className="flex bg-dark-bg rounded-lg p-1 space-x-1">
@@ -193,22 +193,23 @@ export default function VulnerabilitiesPage() {
               </div>
             </div>
 
-            <table className="w-full">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[900px]">
               <thead>
                 <tr className="border-b border-dark-border">
-                  <th className="px-6 py-4">
+                  <th className="px-4 py-4 w-10">
                     <input type="checkbox" checked={selectedIds.size === reports.length && reports.length > 0}
                       onChange={toggleSelectAll} className="rounded bg-dark-bg border-dark-border accent-primary" />
                   </th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">漏洞编号</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">漏洞标题</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">严重程度</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">状态</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">来源</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">负责人</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">处理时长</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">上报日期</th>
-                  <th className="text-right px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">操作</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">漏洞编号</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">漏洞标题</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">严重程度</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">状态</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">来源</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">负责人</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">处理时长</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">上报日期</th>
+                  <th className="text-right px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-dark-border">
@@ -282,6 +283,7 @@ export default function VulnerabilitiesPage() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           <Pagination

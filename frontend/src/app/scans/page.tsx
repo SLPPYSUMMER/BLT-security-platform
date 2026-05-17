@@ -292,7 +292,7 @@ export default function ScansPage() {
       <div className="ml-64">
         <Header />
         <main className="p-6 space-y-6">
-          <div className="flex items-center justify-between mb-6">
+          <div className="flex items-center justify-between mb-6 flex-wrap gap-3">
             <div>
               <h1 className="text-3xl font-bold text-white">自动化扫描管理</h1>
               <p className="text-sm text-gray-400 mt-1">实时控制集群扫描任务与资源分配</p>
@@ -534,8 +534,8 @@ export default function ScansPage() {
           </div>
 
           <div className="bg-dark-card border border-dark-border rounded-xl overflow-hidden">
-            <div className="p-6 border-b border-dark-border flex items-center justify-between">
-              <div className="flex items-center space-x-4">
+            <div className="p-6 border-b border-dark-border flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center space-x-4 flex-wrap gap-2">
                 <div className="flex items-center space-x-2">
                   <Filter className="w-5 h-5 text-primary" />
                   <h3 className="text-lg font-semibold text-white">扫描任务列表</h3>
@@ -580,23 +580,24 @@ export default function ScansPage() {
               </select>
             </div>
 
-            <table className="w-full">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[1050px]">
               <thead>
                 <tr className="border-b border-dark-border">
-                  <th className="text-left px-4 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider w-12">
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap w-10">
                     <input type="checkbox" checked={selectedIds.size === scans.length && scans.length > 0}
                       onChange={selectAll}
                       className="rounded bg-dark-bg border-dark-border accent-primary" />
                   </th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">任务ID</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">目标 URL</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">类型</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">状态</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">进度</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">发现数</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">来源</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">创建时间</th>
-                  <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider w-48">操作</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">任务ID</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">目标 URL</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">类型</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">状态</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">进度</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">发现数</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">来源</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">创建时间</th>
+                  <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-dark-border">
@@ -703,6 +704,7 @@ export default function ScansPage() {
                 })}
               </tbody>
             </table>
+            </div>
           </div>
 
           <Pagination

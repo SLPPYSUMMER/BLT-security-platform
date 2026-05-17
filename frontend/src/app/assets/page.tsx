@@ -199,7 +199,7 @@ export default function AssetsPage() {
           </div>
 
           <div className="bg-dark-card rounded-xl border border-dark-border p-4 mb-6">
-            <div className="flex items-center justify-between mb-4">
+            <div className="flex items-center justify-between mb-4 flex-wrap gap-3">
               <div className="flex items-center space-x-4">
                 <div className="relative">
                   <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
@@ -232,8 +232,8 @@ export default function AssetsPage() {
           </div>
 
           <div className="bg-dark-card rounded-xl border border-dark-border overflow-hidden">
-            <div className="p-6 border-b border-dark-border flex items-center justify-between">
-              <div className="flex items-center space-x-4">
+            <div className="p-6 border-b border-dark-border flex items-center justify-between flex-wrap gap-3">
+              <div className="flex items-center space-x-4 flex-wrap gap-2">
                 {/* 数据来源 Tab 切换（含团队下拉） */}
                 <div className="flex bg-dark-bg rounded-lg p-1 space-x-1">
                   {[
@@ -258,22 +258,23 @@ export default function AssetsPage() {
               </div>
             </div>
 
-            <table className="w-full">
+            <div className="overflow-x-auto">
+            <table className="w-full min-w-[950px]">
               <thead className="bg-dark-bg/50">
                 <tr>
-                  <th className="w-12 px-3 py-4">
+                  <th className="w-10 px-3 py-4 whitespace-nowrap">
                     <input type="checkbox" checked={(selectedIds.size === filteredAssets.filter(a => (a.sub_assets || []).length > 0).length) && filteredAssets.some(a => (a.sub_assets || []).length > 0)}
                       onChange={toggleSelectAll} className="rounded bg-dark-bg border-dark-border accent-primary" />
                   </th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">资产信息</th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">类型</th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">状态</th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">来源</th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">子资产</th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">漏洞数</th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">重要性</th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">最后扫描</th>
-                  <th className="px-6 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider">操作</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">资产信息</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">类型</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">状态</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">来源</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">子资产</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">漏洞数</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">重要性</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">最后扫描</th>
+                  <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">操作</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-dark-border">
@@ -415,6 +416,7 @@ export default function AssetsPage() {
                 })}
               </tbody>
             </table>
+            </div>
           </div>
 
           <div className="mt-4">
