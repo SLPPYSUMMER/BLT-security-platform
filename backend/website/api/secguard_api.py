@@ -556,6 +556,18 @@ def api_login(request: HttpRequest, payload: LoginSchema):
     用户登录接口
     验证用户名密码，创建会话，返回用户信息
     """
+    login_user = User.objects.filter(username=payload.username).first()
+    if login_user and not login_user.is_active and login_user.check_password(payload.password):
+        create_audit_log(
+            user=None,
+            action='LOGIN_DISABLED',
+            target_type='User',
+            target_id=str(login_user.id),
+            detail=f"禁用账号 {login_user.username} 尝试登录",
+            request=request
+        )
+        raise HttpError(400, "该用户已被禁用，请联系管理员")
+
     user = authenticate(username=payload.username, password=payload.password)
 
     if not user:
@@ -3623,6 +3635,331 @@ def admin_teams_dashboard(request: HttpRequest):
         id__in=TeamMembership.objects.filter(status=TeamMembership.Status.ACCEPTED).values('user_id')
     ).values('id', 'username', 'email', 'is_staff')
     return {"teams": result, "users_without_team": list(no_team)}
+
+
+class AdminTeamUpdateSchema(BaseModel):
+    name: Optional[str] = None
+    admin_user_id: Optional[int] = None
+
+
+class AdminTeamMemberSchema(BaseModel):
+    user_id: Optional[int] = None
+    username: Optional[str] = None
+    role: str = TeamMembership.Role.DEVELOPER
+
+
+class AdminTeamMemberRoleSchema(BaseModel):
+    role: str
+
+
+class AdminUserUpdateSchema(BaseModel):
+    username: Optional[str] = None
+    email: Optional[str] = None
+    is_active: Optional[bool] = None
+    is_staff: Optional[bool] = None
+
+
+class AdminUserTeamSchema(BaseModel):
+    team_id: Optional[int] = None
+    role: str = TeamMembership.Role.DEVELOPER
+
+
+class AdminPasswordResetSchema(BaseModel):
+    password: str = Field(..., min_length=6)
+
+
+def require_super_admin(request: HttpRequest):
+    if not request.user.is_authenticated or not request.user.is_staff:
+        raise HttpError(403, "需要超级管理员权限")
+
+
+def serialize_admin_user(user: User, membership: Optional[TeamMembership] = None):
+    profile = getattr(user, "userprofile", None)
+    team = membership.team if membership else getattr(profile, "team", None)
+    return {
+        "id": user.id,
+        "username": user.username,
+        "email": user.email or "",
+        "is_active": user.is_active,
+        "is_staff": user.is_staff,
+        "date_joined": user.date_joined.isoformat() if user.date_joined else None,
+        "team_id": team.id if team else None,
+        "team_name": team.name if team else None,
+        "role": membership.role if membership else getattr(profile, "role", "") or "",
+        "role_label": membership.get_role_display() if membership else "",
+    }
+
+
+def set_user_team(user: User, team: Optional[Organization], role: str):
+    profile = user.userprofile
+    TeamMembership.objects.filter(user=user, status=TeamMembership.Status.ACCEPTED).delete()
+    if team:
+        TeamMembership.objects.update_or_create(
+            user=user,
+            team=team,
+            defaults={
+                "role": role,
+                "status": TeamMembership.Status.ACCEPTED,
+                "reviewed_at": timezone.now(),
+            },
+        )
+        profile.team = team
+        profile.role = role
+    else:
+        profile.team = None
+        profile.role = ""
+    profile.save()
+
+
+@router.get("/admin/global-dashboard")
+def admin_global_dashboard(request: HttpRequest):
+    require_super_admin(request)
+    teams = Organization.objects.filter(type="team").order_by("name")
+    result = []
+    for team in teams:
+        memberships = TeamMembership.objects.filter(
+            team=team,
+            status=TeamMembership.Status.ACCEPTED,
+        ).select_related("user").order_by("user__username")
+        result.append({
+            "id": team.id,
+            "name": team.name,
+            "admin_id": team.admin.id if team.admin else None,
+            "admin_name": team.admin.username if team.admin else None,
+            "member_count": memberships.count(),
+            "members": [{
+                "id": membership.id,
+                "user_id": membership.user.id,
+                "username": membership.user.username,
+                "email": membership.user.email or "",
+                "role": membership.role,
+                "role_label": membership.get_role_display(),
+                "joined_at": membership.joined_at.isoformat() if membership.joined_at else None,
+                "is_active": membership.user.is_active,
+                "is_staff": membership.user.is_staff,
+            } for membership in memberships],
+        })
+    assigned_user_ids = TeamMembership.objects.filter(
+        status=TeamMembership.Status.ACCEPTED
+    ).values("user_id")
+    users_without_team = User.objects.exclude(id__in=assigned_user_ids).order_by("username")
+    return {"teams": result, "users_without_team": [serialize_admin_user(user) for user in users_without_team]}
+
+
+@router.patch("/admin/teams/{team_id}")
+def admin_update_team(request: HttpRequest, team_id: int, payload: AdminTeamUpdateSchema):
+    require_super_admin(request)
+    team = get_object_or_404(Organization, id=team_id, type="team")
+    if payload.name is not None:
+        name = payload.name.strip()
+        if not name:
+            raise HttpError(400, "团队名称不能为空")
+        if Organization.objects.filter(type="team", name=name).exclude(id=team.id).exists():
+            raise HttpError(400, "团队名称已被使用")
+        team.name = name
+    if payload.admin_user_id is not None:
+        admin_user = get_object_or_404(User, id=payload.admin_user_id)
+        old_admin = team.admin
+        set_user_team(admin_user, team, TeamMembership.Role.ADMIN)
+        team.admin = admin_user
+        team.managers.add(admin_user)
+        if old_admin and old_admin != admin_user:
+            old_membership = TeamMembership.objects.filter(
+                user=old_admin,
+                team=team,
+                role=TeamMembership.Role.ADMIN,
+                status=TeamMembership.Status.ACCEPTED,
+            ).first()
+            if old_membership:
+                old_membership.role = TeamMembership.Role.TEAM_LEAD
+                old_membership.save()
+                old_profile = old_admin.userprofile
+                if old_profile.team_id == team.id:
+                    old_profile.role = TeamMembership.Role.TEAM_LEAD
+                    old_profile.save()
+    team.save()
+    create_audit_log(user=request.user, action="ADMIN_TEAM_UPDATED", target_type="Team",
+                     target_id=str(team.id), detail=f"超级管理员更新团队 {team.name}", request=request)
+    return {"success": True, "message": "团队信息已更新"}
+
+
+@router.post("/admin/teams/{team_id}/members")
+def admin_add_team_member(request: HttpRequest, team_id: int, payload: AdminTeamMemberSchema):
+    require_super_admin(request)
+    team = get_object_or_404(Organization, id=team_id, type="team")
+    if payload.role not in dict(TeamMembership.Role.choices):
+        raise HttpError(400, "无效的团队角色")
+    target = None
+    if payload.user_id:
+        target = User.objects.filter(id=payload.user_id).first()
+    elif payload.username:
+        target = User.objects.filter(username=payload.username.strip()).first()
+    if not target:
+        raise HttpError(400, "用户不存在")
+    set_user_team(target, team, payload.role)
+    if payload.role == TeamMembership.Role.ADMIN:
+        team.admin = target
+        team.managers.add(target)
+        team.save()
+    create_notification(target, f"超级管理员已将您加入团队 '{team.name}'", "general", "/team")
+    create_audit_log(user=request.user, action="ADMIN_TEAM_MEMBER_ADDED", target_type="Team",
+                     target_id=str(team.id), detail=f"将 {target.username} 加入团队 {team.name}", request=request)
+    return {"success": True, "message": f"已将 {target.username} 加入团队"}
+
+
+@router.patch("/admin/teams/{team_id}/members/{member_id}")
+def admin_update_team_member(request: HttpRequest, team_id: int, member_id: int, payload: AdminTeamMemberRoleSchema):
+    require_super_admin(request)
+    if payload.role not in dict(TeamMembership.Role.choices):
+        raise HttpError(400, "无效的团队角色")
+    team = get_object_or_404(Organization, id=team_id, type="team")
+    membership = get_object_or_404(TeamMembership, id=member_id, team=team, status=TeamMembership.Status.ACCEPTED)
+    membership.role = payload.role
+    membership.reviewed_by = request.user
+    membership.reviewed_at = timezone.now()
+    membership.save()
+    profile = membership.user.userprofile
+    profile.team = team
+    profile.role = payload.role
+    profile.save()
+    if payload.role == TeamMembership.Role.ADMIN:
+        team.admin = membership.user
+        team.managers.add(membership.user)
+        team.save()
+    create_notification(membership.user, f"您在团队 '{team.name}' 中的角色已被超级管理员调整", "general", "/team")
+    return {"success": True, "message": "成员角色已更新"}
+
+
+@router.delete("/admin/teams/{team_id}/members/{member_id}")
+def admin_remove_team_member(request: HttpRequest, team_id: int, member_id: int):
+    require_super_admin(request)
+    team = get_object_or_404(Organization, id=team_id, type="team")
+    membership = get_object_or_404(TeamMembership, id=member_id, team=team)
+    target = membership.user
+    membership.delete()
+    profile = target.userprofile
+    if profile.team_id == team.id:
+        profile.team = None
+        profile.role = ""
+        profile.save()
+    if team.admin_id == target.id:
+        replacement = TeamMembership.objects.filter(
+            team=team,
+            status=TeamMembership.Status.ACCEPTED,
+            role=TeamMembership.Role.ADMIN,
+        ).exclude(user=target).select_related("user").first()
+        team.admin = replacement.user if replacement else None
+        team.save()
+    create_notification(target, f"超级管理员已将您移出团队 '{team.name}'", "alert", "/team")
+    create_audit_log(user=request.user, action="ADMIN_TEAM_MEMBER_REMOVED", target_type="Team",
+                     target_id=str(team.id), detail=f"将 {target.username} 移出团队 {team.name}", request=request)
+    return {"success": True, "message": f"已将 {target.username} 移出团队"}
+
+
+@router.delete("/admin/teams/{team_id}")
+def admin_delete_team(request: HttpRequest, team_id: int):
+    require_super_admin(request)
+    team = get_object_or_404(Organization, id=team_id, type="team")
+    team_name = team.name
+    users = User.objects.filter(team_memberships__team=team).distinct()
+    for user in users:
+        profile = user.userprofile
+        if profile.team_id == team.id:
+            profile.team = None
+            profile.role = ""
+            profile.save()
+    member_count = TeamMembership.objects.filter(team=team).count()
+    TeamMembership.objects.filter(team=team).delete()
+    team.delete()
+    create_audit_log(user=request.user, action="ADMIN_TEAM_DELETED", target_type="Team",
+                     target_id=str(team_id), detail=f"超级管理员解散团队 {team_name}", request=request)
+    return {"success": True, "message": f"团队 {team_name} 已解散", "dissolved_member_count": member_count}
+
+
+@router.patch("/admin/users/{user_id}")
+def admin_update_user(request: HttpRequest, user_id: int, payload: AdminUserUpdateSchema):
+    require_super_admin(request)
+    target = get_object_or_404(User, id=user_id)
+    old_username = target.username
+    old_email = target.email or ""
+    old_is_active = target.is_active
+    old_is_staff = target.is_staff
+    changes = []
+    if payload.username is not None:
+        username = payload.username.strip()
+        if not username:
+            raise HttpError(400, "用户名不能为空")
+        if User.objects.filter(username=username).exclude(id=target.id).exists():
+            raise HttpError(400, "用户名已被使用")
+        target.username = username
+        if username != old_username:
+            changes.append(f"用户名从 {old_username} 改为 {username}")
+    if payload.email is not None:
+        email = payload.email.strip()
+        target.email = email
+        if email != old_email:
+            changes.append(f"邮箱从 {old_email or '空'} 改为 {email or '空'}")
+    if payload.is_active is not None:
+        if target == request.user and not payload.is_active:
+            raise HttpError(400, "不能禁用当前登录的超级管理员")
+        target.is_active = payload.is_active
+        if payload.is_active != old_is_active:
+            changes.append(("启用" if payload.is_active else "禁用") + f"用户 {old_username}")
+    if payload.is_staff is not None:
+        if target == request.user and not payload.is_staff:
+            raise HttpError(400, "不能取消自己的超级管理员权限")
+        target.is_staff = payload.is_staff
+        if payload.is_staff != old_is_staff:
+            changes.append(("授予" if payload.is_staff else "取消") + f"用户 {old_username} 的超级管理员权限")
+    target.save()
+    detail = f"超级管理员 {request.user.username} " + ("；".join(changes) if changes else f"保存用户 {target.username} 信息")
+    action = "ADMIN_USER_STATUS_CHANGED" if payload.is_active is not None and payload.is_active != old_is_active else "ADMIN_USER_UPDATED"
+    create_audit_log(user=request.user, action=action, target_type="User",
+                     target_id=str(target.id), detail=detail, request=request)
+    return {"success": True, "message": "用户信息已更新", "user": serialize_admin_user(target)}
+
+
+@router.post("/admin/users/{user_id}/team")
+def admin_set_user_team(request: HttpRequest, user_id: int, payload: AdminUserTeamSchema):
+    require_super_admin(request)
+    target = get_object_or_404(User, id=user_id)
+    if payload.role not in dict(TeamMembership.Role.choices):
+        raise HttpError(400, "无效的团队角色")
+    team = None
+    if payload.team_id is not None:
+        team = get_object_or_404(Organization, id=payload.team_id, type="team")
+    set_user_team(target, team, payload.role)
+    if team and payload.role == TeamMembership.Role.ADMIN:
+        team.admin = target
+        team.managers.add(target)
+        team.save()
+    create_audit_log(user=request.user, action="ADMIN_USER_TEAM_CHANGED", target_type="User",
+                     target_id=str(target.id), detail=f"调整用户 {target.username} 的团队归属", request=request)
+    return {"success": True, "message": "用户团队归属已更新"}
+
+
+@router.post("/admin/users/{user_id}/reset-password")
+def admin_reset_user_password(request: HttpRequest, user_id: int, payload: AdminPasswordResetSchema):
+    require_super_admin(request)
+    target = get_object_or_404(User, id=user_id)
+    target.set_password(payload.password)
+    target.save()
+    create_audit_log(user=request.user, action="ADMIN_USER_PASSWORD_RESET", target_type="User",
+                     target_id=str(target.id), detail=f"重置用户 {target.username} 密码", request=request)
+    return {"success": True, "message": "密码已重置"}
+
+
+@router.delete("/admin/users/{user_id}")
+def admin_delete_user(request: HttpRequest, user_id: int):
+    require_super_admin(request)
+    target = get_object_or_404(User, id=user_id)
+    if target == request.user:
+        raise HttpError(400, "不能删除当前登录的超级管理员")
+    username = target.username
+    target.delete()
+    create_audit_log(user=request.user, action="ADMIN_USER_DELETED", target_type="User",
+                     target_id=str(user_id), detail=f"删除用户 {username}", request=request)
+    return {"success": True, "message": f"用户 {username} 已删除"}
 
 
 import django.db.models as models

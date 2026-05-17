@@ -263,7 +263,25 @@ export const teamsApi = {
   // - switchTeam(): 切换团队（不再支持）
   // 替代方案：使用 getMyTeam() 获取当前唯一团队信息
   
-  adminDashboard: () => request<{ teams: any[]; users_without_team: any[] }>('/admin/teams-dashboard'),
+  adminDashboard: () => request<{ teams: any[]; users_without_team: any[] }>('/admin/global-dashboard'),
+  adminUpdateTeam: (teamId: number, data: { name?: string; admin_user_id?: number }) =>
+    request<any>(`/admin/teams/${teamId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  adminDeleteTeam: (teamId: number) =>
+    request<any>(`/admin/teams/${teamId}`, { method: 'DELETE' }),
+  adminAddTeamMember: (teamId: number, data: { user_id?: number; username?: string; role: string }) =>
+    request<any>(`/admin/teams/${teamId}/members`, { method: 'POST', body: JSON.stringify(data) }),
+  adminUpdateTeamMember: (teamId: number, memberId: number, data: { role: string }) =>
+    request<any>(`/admin/teams/${teamId}/members/${memberId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  adminRemoveTeamMember: (teamId: number, memberId: number) =>
+    request<any>(`/admin/teams/${teamId}/members/${memberId}`, { method: 'DELETE' }),
+  adminUpdateUser: (userId: number, data: { username?: string; email?: string; is_active?: boolean; is_staff?: boolean }) =>
+    request<any>(`/admin/users/${userId}`, { method: 'PATCH', body: JSON.stringify(data) }),
+  adminSetUserTeam: (userId: number, data: { team_id: number | null; role: string }) =>
+    request<any>(`/admin/users/${userId}/team`, { method: 'POST', body: JSON.stringify(data) }),
+  adminResetPassword: (userId: number, password: string) =>
+    request<any>(`/admin/users/${userId}/reset-password`, { method: 'POST', body: JSON.stringify({ password }) }),
+  adminDeleteUser: (userId: number) =>
+    request<any>(`/admin/users/${userId}`, { method: 'DELETE' }),
   create: (name: string) =>
     request<any>('/teams/create', { method: 'POST', body: JSON.stringify({ name }) }),
   join: (teamId: number) =>
