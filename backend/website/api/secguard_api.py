@@ -14,6 +14,7 @@ SecGuard API - 基于 Django Ninja 的漏洞管理平台接口
 
 import json
 import html as html_mod
+import logging
 
 from ninja import Router
 from ninja.errors import HttpError
@@ -60,6 +61,7 @@ except ImportError:
     DUPLICATE_CHECKER_AVAILABLE = False
 
 router = Router(tags=["SecGuard"])
+logger = logging.getLogger(__name__)
 
 
 # ==============================================================================
@@ -276,6 +278,20 @@ def create_audit_log(user, action: str, target_type: str, target_id: str,
         ip_address=ip_address,
         team=team,
     )
+_create_audit_log_unchecked = create_audit_log
+
+
+def create_audit_log(user, action: str, target_type: str, target_id: str,
+                     detail: str = "", request: HttpRequest = None):
+    try:
+        _create_audit_log_unchecked(user, action, target_type, target_id, detail, request)
+    except Exception:
+        logger.exception(
+            "Failed to create audit log: action=%s target_type=%s target_id=%s",
+            action,
+            target_type,
+            target_id,
+        )
 
 
 def create_notification(user, message: str, notification_type: str = "alert", link: str = ""):
