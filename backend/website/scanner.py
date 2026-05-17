@@ -235,15 +235,43 @@ class ScanManager:
                     'message': f'任务 {scan_task_id} 已结束 (exit code: {proc.returncode})'}
         
         try:
-            proc.terminate()
+            import signal
+            import psutil
+            
             try:
-                proc.wait(timeout=10)
-            except subprocess.TimeoutExpired:
-                proc.kill()
-                proc.wait(timeout=5)
+                parent = psutil.Process(proc.pid)
+                children = parent.children(recursive=True)
+                
+                for child in children:
+                    try:
+                        child.terminate()
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+                
+                parent.terminate()
+                
+                gone, alive = psutil.wait_procs([parent] + children, timeout=10)
+                
+                for p in alive:
+                    try:
+                        p.kill()
+                    except (psutil.NoSuchProcess, psutil.AccessDenied):
+                        pass
+                        
+            except (ImportError, psutil.NoSuchProcess):
+                proc.terminate()
+                try:
+                    proc.wait(timeout=10)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=5)
             
             with self._scans_lock:
                 self._active_scans.pop(scan_task_id, None)
+            
+            self._semaphore.release()
+            logger.info(f'Released semaphore after cancelling task {scan_task_id}')
+            self._try_start_next_task()
             
             logger.info(f'Successfully cancelled scan task {scan_task_id}')
             return {'success': True, 'status': 'cancelled', 
@@ -251,6 +279,11 @@ class ScanManager:
         
         except Exception as e:
             logger.error(f'Failed to cancel scan {scan_task_id}: {e}')
+            try:
+                self._semaphore.release()
+                self._try_start_next_task()
+            except Exception:
+                pass
             return {'success': False, 'status': 'error', 
                     'message': f'取消失败: {str(e)}'}
     
@@ -600,9 +633,17 @@ def run_scan(scan_task_id: int, target: str, scanner_type: str):
         # 流式读取输出（进度解析）
         _read_scan_output(proc, task, start_time, timeout_seconds)
 
-        # 标记完成
-        task.progress = 100
-        task.save(update_fields=['progress'])
+        # 检查任务是否已被取消（第一次检查）
+        task.refresh_from_db()
+        if task.status == ScanTask.Status.CANCELLED:
+            logger.info(f"[{scan_task_id}] Task was cancelled after output reading, skipping result processing")
+            return
+
+        # 标记完成（第二次检查：防止竞态条件）
+        task.refresh_from_db()
+        if task.status == ScanTask.Status.CANCELLED:
+            logger.info(f"[{scan_task_id}] Task was cancelled before marking as finished")
+            return
 
         # 加载扫描结果并解析发现
         data = _load_scan_results(output_file)
@@ -613,13 +654,36 @@ def run_scan(scan_task_id: int, target: str, scanner_type: str):
         project = _get_or_create_default_project(Organization, Project)
         _save_findings(findings, task, project, target)
         asset_count = _extract_assets(data, task, target) if isinstance(data, list) else 0
+
+        # 最终状态更新：使用条件更新防止覆盖CANCELLED状态
+        # 只有当任务仍处于RUNNING状态时才能更新为FINISHED
+        from django.db import transaction
         
-        # 更新最终状态
-        task.status = ScanTask.Status.FINISHED
-        task.findings_count = len(findings)
-        task.finished_at = datetime.now()
-        task.progress = 100
-        task.save()
+        with transaction.atomic():
+            task.refresh_from_db()
+            if task.status == ScanTask.Status.CANCELLED:
+                logger.info(f"[{scan_task_id}] Task was cancelled before final update (check 3)")
+                return
+            
+            # 条件更新：原子性操作，防止竞态条件
+            updated_count = ScanTask.objects.filter(
+                id=scan_task_id,
+                status=ScanTask.Status.RUNNING  # 关键：只更新运行中的任务
+            ).update(
+                status=ScanTask.Status.FINISHED,
+                findings_count=len(findings),
+                finished_at=datetime.now(),
+                progress=100
+            )
+            
+            if updated_count == 0:
+                # 更新失败说明任务已被取消或状态改变
+                task.refresh_from_db()
+                logger.warning(
+                    f"[{scan_task_id}] Failed to mark as FINISHED "
+                    f"(current status: {task.get_status_display()})"
+                )
+                return
         
         AuditLog.objects.create(
             user=task.created_by,
@@ -657,10 +721,10 @@ def _calculate_timeout(task, scanner_type: str) -> int:
     return DEFAULT_TIMEOUTS.get(scanner_type, 10) * 60
 
 
-def _read_scan_output(proc: subprocess.Popen, task, start_time: datetime, 
+def _read_scan_output(proc: subprocess.Popen, task, start_time: datetime,
                        timeout_seconds: int) -> List[Dict]:
     """流式读取扫描输出并解析进度
-    
+
     Returns:
         list: 发现的漏洞列表
     """
@@ -668,30 +732,43 @@ def _read_scan_output(proc: subprocess.Popen, task, start_time: datetime,
     current_module = 0
     progress_pattern = re.compile(r'module-thread\s+(\d+)/(\d+)')
     
+    # 取消状态检查优化：每10次进度更新检查一次，避免频繁查询数据库
+    cancel_check_counter = 0
+    CANCEL_CHECK_INTERVAL = 10  # 每10次进度更新检查一次取消状态
+
     while True:
         try:
             line = proc.stdout.readline()
             if not line:
                 break
-            
+
             line = line.strip()
-            
+
             # 解析进度
             match = progress_pattern.search(line)
             if match:
                 current_module = max(current_module, int(match.group(1)))
                 total_modules = max(total_modules, int(match.group(2)))
-                
+
                 if total_modules > 0:
                     progress = min(99, int(current_module / total_modules * 100))
                     if task.progress != progress:
+                        # 优化：降低取消状态检查频率，避免性能问题
+                        cancel_check_counter += 1
+                        if cancel_check_counter >= CANCEL_CHECK_INTERVAL:
+                            task.refresh_from_db()
+                            if task.status == ScanTask.Status.CANCELLED:
+                                logger.info(f"[{task.id}] Detected cancellation during output reading")
+                                return []
+                            cancel_check_counter = 0
+                        
                         task.progress = progress
                         task.save(update_fields=['progress'])
-            
+
             # 记录重要日志
             if any(kw in line.lower() for kw in ("[+]", "[x]", "[!]", "error", "done")):
                 logger.info(f"[{task.id}] Nettacker: {line[:300]}")
-            
+
             # 检查超时
             elapsed = (datetime.now() - start_time).total_seconds()
             if elapsed > timeout_seconds:
@@ -702,14 +779,14 @@ def _read_scan_output(proc: subprocess.Popen, task, start_time: datetime,
                 except subprocess.TimeoutExpired:
                     proc.kill()
                 raise TimeoutError(f"扫描超时 ({timeout_seconds}秒)")
-                
+
         except ValueError:
             break
-    
+
     proc.wait(timeout=30)
     if proc.returncode != 0:
         logger.error(f"[{task.id}] Nettacker exited with code {proc.returncode}")
-    
+
     return []
 
 
