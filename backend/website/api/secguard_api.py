@@ -822,6 +822,52 @@ def create_report(request: HttpRequest, payload: ReportCreateSchema):
     return annotate_report(report)
 
 
+@router.post("/reports/with-attachments", response=ReportDetailSchema)
+def create_report_with_attachments(request: HttpRequest):
+    """Create a vulnerability report and persist its attachments from one multipart request."""
+    if not request.user.is_authenticated:
+        raise HttpError(400, "璇峰厛鐧诲綍鍚庢彁浜ゆ紡娲炴姤鍛?")
+
+    form = request.POST
+    files = request.FILES.getlist("attachments")
+
+    for uploaded in files:
+        err = validate_attachment(uploaded)
+        if err:
+            raise HttpError(400, err)
+
+    try:
+        assignee_id = int(form.get("assignee_id") or 0) or None
+    except (TypeError, ValueError):
+        assignee_id = None
+
+    try:
+        project_id = int(form.get("project_id") or 0)
+    except (TypeError, ValueError):
+        project_id = 0
+
+    payload = ReportCreateSchema(
+        title=form.get("title", ""),
+        description=form.get("description", ""),
+        severity=form.get("severity", "medium"),
+        project_id=project_id,
+        cve_id=form.get("cve_id") or None,
+        affected_url=form.get("affected_url") or None,
+        reproduction_steps=form.get("reproduction_steps") or None,
+        impact_scope=form.get("impact_scope", ""),
+        assignee_id=assignee_id,
+        personal=str(form.get("personal", "false")).lower() in ("1", "true", "yes", "on"),
+    )
+
+    response_report = create_report(request, payload)
+    report = Report.objects.get(vuln_id=response_report.vuln_id)
+
+    for uploaded in files:
+        create_attachment_record(report, request.user, uploaded, request)
+
+    return annotate_report(report)
+
+
 @router.get("/reports")
 def list_reports(
     request: HttpRequest,
@@ -1398,6 +1444,30 @@ MAGIC_BYTES = {
 }
 
 
+IMAGE_ATTACHMENT_EXTENSIONS = {"jpg", "jpeg", "png", "gif"}
+
+DETECTED_ATTACHMENT_MIME = {
+    "jpg": "image/jpeg",
+    "jpeg": "image/jpeg",
+    "png": "image/png",
+    "gif": "image/gif",
+    "pdf": "application/pdf",
+    "zip": "application/zip",
+    "gz": "application/gzip",
+}
+
+
+def detect_attachment_extension(file) -> Optional[str]:
+    """Detect a known binary attachment type from magic bytes."""
+    file.seek(0)
+    header = file.read(8)
+    file.seek(0)
+    for ext, magic in MAGIC_BYTES.items():
+        if header.startswith(magic):
+            return "jpg" if ext == "jpeg" else ext
+    return None
+
+
 def validate_attachment(file) -> str:
     """验证上传文件的类型和大小，返回错误消息或空字符串"""
     ext = file.name.rsplit(".", 1)[-1].lower() if "." in file.name else ""
@@ -1409,6 +1479,12 @@ def validate_attachment(file) -> str:
         file.seek(0)
         header = file.read(4)
         file.seek(0)
+        detected_ext = detect_attachment_extension(file)
+        expected_ext = "jpg" if ext == "jpeg" else ext
+        if detected_ext == expected_ext:
+            return ""
+        if ext in IMAGE_ATTACHMENT_EXTENSIONS and detected_ext in IMAGE_ATTACHMENT_EXTENSIONS:
+            return ""
         if not header.startswith(MAGIC_BYTES[ext]):
             return f"文件内容与扩展名 .{ext} 不匹配"
     return ""
@@ -1439,6 +1515,37 @@ def check_report_access(request: HttpRequest, report):
         if has_team and team_role in (TeamMembership.Role.ADMIN, TeamMembership.Role.TEAM_LEAD):
             return
     raise HttpError(403, "无权访问此漏洞报告")
+
+
+def create_attachment_record(report, uploader, uploaded, request: HttpRequest):
+    """Persist one validated upload and write the related audit/notification side effects."""
+    attachment = Attachment.objects.create(
+        report=report,
+        uploader=uploader,
+        file=uploaded,
+        filename=uploaded.name,
+        size=uploaded.size,
+        mime_type=DETECTED_ATTACHMENT_MIME.get(detect_attachment_extension(uploaded), uploaded.content_type or ""),
+    )
+
+    create_audit_log(
+        user=uploader,
+        action='UPLOAD_ATTACHMENT',
+        target_type='Report',
+        target_id=report.vuln_id,
+        detail=f"Uploaded attachment: {uploaded.name} ({uploaded.size} bytes)",
+        request=request,
+    )
+
+    if report.team:
+        notify_team_admins(
+            report.team,
+            f"Report {report.vuln_id} has a new attachment: {uploaded.name}",
+            "alert",
+            f"/vulnerabilities/{report.vuln_id}",
+        )
+
+    return attachment
 
 
 @router.post("/reports/{vuln_id}/attachments")
@@ -1474,7 +1581,7 @@ def upload_attachment(request: HttpRequest, vuln_id: str):
         file=uploaded,
         filename=uploaded.name,
         size=uploaded.size,
-        mime_type=uploaded.content_type or "",
+        mime_type=DETECTED_ATTACHMENT_MIME.get(detect_attachment_extension(uploaded), uploaded.content_type or ""),
     )
 
     create_audit_log(

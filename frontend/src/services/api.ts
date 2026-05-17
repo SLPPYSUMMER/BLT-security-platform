@@ -39,6 +39,21 @@ async function request<T>(path: string, options?: RequestInit): Promise<T> {
   return res.json();
 }
 
+async function readErrorMessage(res: Response, fallback: string): Promise<string> {
+  let msg = HTTP_MSG_MAP[res.status] || fallback || `请求失败 (HTTP ${res.status})`;
+  try {
+    const err = await res.json();
+    if (typeof err.detail === 'string') {
+      msg = err.detail;
+    } else if (Array.isArray(err.detail)) {
+      msg = err.detail.map((e: any) => e.msg || JSON.stringify(e)).join('；');
+    } else if (typeof err.message === 'string') {
+      msg = err.message;
+    }
+  } catch {}
+  return msg;
+}
+
 export const authApi = {
   login: (username: string, password: string) =>
     request<{ success: boolean; message: string; user_id: number; username: string; is_staff: boolean }>('/auth/login', {
@@ -60,6 +75,24 @@ export const reportApi = {
   },
   get: (vulnId: string) => request<any>(`/reports/${vulnId}`),
   create: (data: any) => request<any>('/reports', { method: 'POST', body: JSON.stringify(data) }),
+  createWithAttachments: async (data: any, files: File[]) => {
+    const formData = new FormData();
+    Object.entries(data).forEach(([key, value]) => {
+      if (value !== undefined && value !== null && value !== '') {
+        formData.append(key, String(value));
+      }
+    });
+    files.forEach(file => formData.append('attachments', file));
+    const res = await fetch(`${API_BASE}/reports/with-attachments`, {
+      method: 'POST',
+      body: formData,
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new Error(await readErrorMessage(res, '提交漏洞报告失败'));
+    }
+    return res.json();
+  },
   update: (vulnId: string, data: any) => request<any>(`/reports/${vulnId}`, { method: 'PUT', body: JSON.stringify(data) }),
   delete: (vulnId: string) => request<{ success: boolean }>(`/reports/${vulnId}`, { method: 'DELETE' }),
   assign: (vulnId: string, assigneeId: number, comment?: string) =>
@@ -248,7 +281,14 @@ export const attachmentApi = {
   upload: async (vulnId: string, file: File) => {
     const formData = new FormData();
     formData.append('file', file);
-    const res = await fetch(`/api/secguard/reports/${vulnId}/attachments`, { method: 'POST', body: formData });
+    const res = await fetch(`/api/secguard/reports/${vulnId}/attachments`, {
+      method: 'POST',
+      body: formData,
+      credentials: 'include',
+    });
+    if (!res.ok) {
+      throw new Error(await readErrorMessage(res, '附件上传失败'));
+    }
     return res.json();
   },
   downloadUrl: (attachmentId: number) => `/api/secguard/attachments/${attachmentId}/download`,
