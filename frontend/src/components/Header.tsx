@@ -1,7 +1,7 @@
 'use client';
 
 import { useState, useEffect, useRef } from 'react';
-import { Bell, HelpCircle, User, Search, X, CheckCheck } from 'lucide-react';
+import { Bell, User, X, CheckCheck } from 'lucide-react';
 import { useAuth } from '@/contexts/AuthContext';
 import { useRouter } from 'next/navigation';
 import { notificationApi } from '@/services/api';
@@ -88,16 +88,7 @@ export default function Header({ title }: HeaderProps) {
   return (
     <header className="sticky top-0 z-30 bg-dark-bg/80 backdrop-blur-md border-b border-dark-border">
       <div className="flex items-center justify-between h-16 px-6">
-        <div className="flex items-center space-x-4 flex-1">
-          <div className="relative max-w-md flex-1">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500" />
-            <input
-              type="text"
-              placeholder="搜索资产、漏洞或任务..."
-              className="w-full pl-10 pr-4 py-2 bg-dark-card border border-dark-border rounded-lg text-sm text-white placeholder-gray-500 focus:outline-none focus:border-primary transition-colors"
-            />
-          </div>
-        </div>
+        <div className="flex-1" />
 
         <div className="flex items-center space-x-4">
           <div className="relative" ref={dropdownRef}>
@@ -164,10 +155,6 @@ export default function Header({ title }: HeaderProps) {
               </div>
             )}
           </div>
-
-          <button className="p-2 text-gray-400 hover:text-white hover:bg-dark-hover rounded-lg transition-colors">
-            <HelpCircle className="w-5 h-5" />
-          </button>
 
           <div className="flex items-center space-x-3 pl-4 border-l border-dark-border">
             <div className="text-right">
