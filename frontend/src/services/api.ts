@@ -177,7 +177,10 @@ export const scansApi = {
 };
 
 export const assetsApi = {
-  list: () => request<{ items: any[]; total_count: number }>('/assets'),
+  list: (params?: Record<string, string>) => {
+    const qs = params ? new URLSearchParams(params).toString() : '';
+    return request<{ items: any[]; total_count: number; page: number; per_page: number }>(`/assets${qs ? `?${qs}` : ''}`);
+  },
   delete: (target: string) =>
     request<{ success: boolean; deleted: number; skipped: number; message: string }>('/assets/batch-delete', {
       method: 'POST',

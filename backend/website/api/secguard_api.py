@@ -2409,7 +2409,9 @@ _TYPE_LABEL_MAP = {
 
 
 @router.get("/assets")
-def list_assets(request: HttpRequest):
+def list_assets(request: HttpRequest,
+                page: int = Query(1, ge=1, description="页码"),
+                per_page: int = Query(20, ge=1, le=100, description="每页数量")):
     if not request.user.is_authenticated:
         raise HttpError(400, "请先登录")
 
@@ -2528,7 +2530,11 @@ def list_assets(request: HttpRequest):
     # 按最后扫描时间倒序
     items.sort(key=lambda x: x.get("last_scan") or "", reverse=True)
 
-    return {"items": items, "total_count": len(items)}
+    total_count = len(items)
+    start = (page - 1) * per_page
+    end = start + per_page
+
+    return {"items": items[start:end], "total_count": total_count, "page": page, "per_page": per_page}
 
 
 # ==============================================================================

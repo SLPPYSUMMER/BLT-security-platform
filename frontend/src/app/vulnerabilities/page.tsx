@@ -5,7 +5,8 @@ import { useRouter } from 'next/navigation';
 import Sidebar from '@/components/Sidebar';
 import Header from '@/components/Header';
 import { reportApi, SEVERITY_MAP, STATUS_MAP, reportsApi } from '@/services/api';
-import { Search, Download, Plus, Eye, ChevronLeft, ChevronRight, Loader2, User, Building, Layers, Trash2 } from 'lucide-react';
+import { Search, Plus, Eye, Loader2, User, Building, Layers, Trash2 } from 'lucide-react';
+import Pagination from '@/components/Pagination';
 
 export default function VulnerabilitiesPage() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function VulnerabilitiesPage() {
   const [batchDeleting, setBatchDeleting] = useState(false);  // 批量删除状态
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
-  const perPage = 20;
+  const [perPage, setPerPage] = useState(20);
 
   const fetchReports = async () => {
     setLoading(true);
@@ -44,7 +45,7 @@ export default function VulnerabilitiesPage() {
     }
   };
 
-  useEffect(() => { fetchReports(); }, [page, severityFilter, statusFilter, sortBy, sortOrder]);
+  useEffect(() => { fetchReports(); }, [page, perPage, severityFilter, statusFilter, sortBy, sortOrder]);
 
   // 监听团队切换，自动重置数据源过滤状态
 
@@ -286,20 +287,14 @@ export default function VulnerabilitiesPage() {
             </table>
           </div>
 
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-400">共 {total} 条记录</span>
-            <div className="flex items-center space-x-2">
-              <button onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}
-                className="p-2 text-gray-400 hover:text-white hover:bg-dark-hover rounded transition-colors disabled:opacity-30">
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-3 py-1.5 bg-primary text-white rounded text-sm font-medium">{page}</span>
-              <button onClick={() => setPage(page + 1)} disabled={reports.length < perPage}
-                className="p-2 text-gray-400 hover:text-white hover:bg-dark-hover rounded transition-colors disabled:opacity-30">
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            page={page}
+            totalPages={Math.ceil(total / perPage)}
+            totalCount={total}
+            perPage={perPage}
+            onPageChange={setPage}
+            onPerPageChange={(n: number) => { setPerPage(n); setPage(1); }}
+          />
         </main>
       </div>
     </div>

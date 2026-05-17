@@ -5,7 +5,8 @@ import Sidebar from '@/components/Sidebar';
 import Header from '@/components/Header';
 import { scansApi, teamsApi } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
-import { Search, Plus, Play, Globe, Filter, Upload, ChevronDown, ChevronLeft, ChevronRight, Activity, Loader2, Settings2, ChevronUp, Trash2, XCircle, RotateCw, CheckSquare, User, Building, Layers } from 'lucide-react';
+import { Search, Plus, Play, Globe, Filter, Upload, ChevronDown, Activity, Loader2, Settings2, ChevronUp, Trash2, XCircle, RotateCw, CheckSquare, User, Building, Layers } from 'lucide-react';
+import Pagination from '@/components/Pagination';
 
 const MODULE_GROUPS: Record<string, string[]> = {
   "端口扫描": ["port_scan", "icmp_scan"],
@@ -44,7 +45,7 @@ export default function ScansPage() {
   const [dataSource, setDataSource] = useState<'all' | 'personal' | 'team'>('all');
   // 创建任务时的身份选择
   const [createDataSource, setCreateDataSource] = useState<'personal' | 'team'>('team');  // 创建时的身份：个人/团队
-  const perPage = 20;
+  const [perPage, setPerPage] = useState(20);
 
   const fetchScans = async (showLoading: boolean = true) => {
     if (showLoading) setLoading(true);
@@ -62,7 +63,7 @@ export default function ScansPage() {
     }
   };
 
-  useEffect(() => { fetchScans(true); }, [page, statusFilter]);
+  useEffect(() => { fetchScans(true); }, [page, perPage, statusFilter]);
 
   // [单团队模式] 加载用户的当前团队信息
   useEffect(() => {
@@ -713,20 +714,14 @@ export default function ScansPage() {
             </table>
           </div>
 
-          <div className="flex items-center justify-between">
-            <span className="text-sm text-gray-400">共 {total} 条记录</span>
-            <div className="flex items-center space-x-2">
-              <button onClick={() => setPage(Math.max(1, page - 1))} disabled={page <= 1}
-                className="p-2 text-gray-400 hover:text-white hover:bg-dark-hover rounded transition-colors disabled:opacity-30">
-                <ChevronLeft className="w-4 h-4" />
-              </button>
-              <span className="px-3 py-1.5 bg-primary text-white rounded text-sm font-medium">{page}</span>
-              <button onClick={() => setPage(page + 1)} disabled={scans.length < perPage}
-                className="p-2 text-gray-400 hover:text-white hover:bg-dark-hover rounded transition-colors disabled:opacity-30">
-                <ChevronRight className="w-4 h-4" />
-              </button>
-            </div>
-          </div>
+          <Pagination
+            page={page}
+            totalPages={Math.ceil(total / perPage)}
+            totalCount={total}
+            perPage={perPage}
+            onPageChange={setPage}
+            onPerPageChange={(n: number) => { setPerPage(n); setPage(1); }}
+          />
         </main>
       </div>
     </div>

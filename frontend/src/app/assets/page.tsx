@@ -6,6 +6,7 @@ import Header from '@/components/Header';
 import { assetsApi } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { Search, Filter, Plus, Server, Globe, Database, Cloud, Monitor, RefreshCw, AlertTriangle, CheckCircle, XCircle, Clock, Loader2, ChevronDown, ChevronRight, Shield, Wifi, Key, Cpu, User, Building, Layers, Trash2 } from 'lucide-react';
+import Pagination from '@/components/Pagination';
 
 const assetTypes = ['全部', 'host', 'port', 'service', 'subdomain', 'web_tech', 'ssl_cert'];
 const typeLabels: Record<string, string> = {
@@ -35,18 +36,22 @@ export default function AssetsPage() {
   const [dataSource, setDataSource] = useState<'all' | 'personal' | 'team'>('all');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());  // 选中的资产ID
   const [batchDeleting, setBatchDeleting] = useState(false);  // 批量删除状态
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(0);
 
   const fetchAssets = async () => {
     setLoading(true);
     try {
-      const data = await assetsApi.list();
+      const data = await assetsApi.list({ page: String(page), per_page: String(perPage) });
       setAssets(Array.isArray(data.items) ? data.items : []);
+      setTotal(data.total_count || 0);
     } catch {} finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { fetchAssets(); }, []);
+  useEffect(() => { fetchAssets(); }, [page, perPage]);
 
   // 监听团队切换，自动重置数据源过滤状态
   const prevTeamIdRef = useRef<number | null>(null);
@@ -155,7 +160,7 @@ export default function AssetsPage() {
               <div className="flex items-center justify-between">
                 <div>
                   <p className="text-sm text-gray-400 mb-1">总资产数</p>
-                  <p className="text-3xl font-bold text-white">{assets.length}</p>
+                  <p className="text-3xl font-bold text-white">{total}</p>
                 </div>
                 <div className="w-12 h-12 bg-primary/20 rounded-lg flex items-center justify-center">
                   <Server className="w-6 h-6 text-primary" />
@@ -414,6 +419,17 @@ export default function AssetsPage() {
                 })}
               </tbody>
             </table>
+          </div>
+
+          <div className="mt-4">
+            <Pagination
+              page={page}
+              totalPages={Math.ceil(total / perPage)}
+              totalCount={total}
+              perPage={perPage}
+              onPageChange={setPage}
+              onPerPageChange={(n: number) => { setPerPage(n); setPage(1); }}
+            />
           </div>
         </main>
       </div>
