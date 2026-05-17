@@ -55,6 +55,7 @@ export default function ReportsPage() {
       if (dateFrom) params.date_from = dateFrom;
       if (dateTo) params.date_to = dateTo;
     }
+    if (dataSource !== 'all') params.data_source = dataSource;
     return params;
   };
 
@@ -78,28 +79,32 @@ export default function ReportsPage() {
     } finally { setLoading(false); }
   };
 
-  const severityChartData = exportData?.items?.length
+  // 根据数据来源和团队过滤
+  const filteredItems = exportData?.items?.filter((item: any) => {
+    if (dataSource === 'all') return true;
+    if (dataSource === 'personal') return item.data_source === 'personal';
+    if (dataSource === 'team') return item.data_source === 'team';
+    return true;
+  }) || [];
+
+  const severityChartData = filteredItems.length
     ? Object.entries(
-        (exportData.items as any[]).reduce((acc: Record<string, number>, item: any) => {
+        filteredItems.reduce((acc: Record<string, number>, item: any) => {
           acc[item.severity] = (acc[item.severity] || 0) + 1;
           return acc;
         }, {})
       ).map(([name, value]) => ({ name, value }))
     : [];
 
-  // 根据数据来源和团队过滤
-  const filteredItems = exportData?.items?.filter((item: any) => {
-    if (dataSource === 'all') return true;
-    if (dataSource === 'personal') return item.data_source === 'personal';
-    if (dataSource === 'team') {
-      // [单团队模式] 直接匹配团队数据源
-      return item.data_source === 'team';
-    }
-    return true;
-  }) || [];
+  const fsTotal = filteredItems.length;
+  const fsPending = filteredItems.filter((i: any) => i.status === 'pending').length;
+  const fsProcessing = filteredItems.filter((i: any) => i.status === 'processing').length;
+  const fsFixed = filteredItems.filter((i: any) => i.status === 'fixed').length;
+  const fsClosed = filteredItems.filter((i: any) => i.status === 'closed').length;
+  const fsFixRate = fsTotal > 0 ? `${((fsFixed + fsClosed) / fsTotal * 100).toFixed(1)}%` : '0%';
+  const fsCriticalHigh = filteredItems.filter((i: any) => i.severity === 'critical' || i.severity === 'high').length;
+  const fsHighPct = fsTotal > 0 ? `${(fsCriticalHigh / fsTotal * 100).toFixed(1)}%` : '0%';
 
-  const personalCount = exportData?.items?.filter((item: any) => item.data_source === 'personal').length || 0;
-  const teamCount = exportData?.items?.filter((item: any) => item.data_source === 'team').length || 0;
 
   return (
     <div className="min-h-screen bg-dark-bg">
@@ -123,25 +128,23 @@ export default function ReportsPage() {
                 </div>
                 <div className="space-y-4">
                   {/* 数据来源 Tab */}
-                  {exportData && (
-                    <div>
-                      <label className="block text-sm font-medium text-gray-300 mb-2">数据来源</label>
-                      <div className="flex bg-dark-bg rounded-lg p-1 space-x-1">
-                        {[
-                          { key: 'all', label: `全部 (${exportData.items?.length || 0})`, icon: Layers },
-                          { key: 'personal', label: `个人 (${personalCount})`, icon: User },
-                          { key: 'team', label: `团队 (${teamCount})`, icon: Building },
-                        ].map(tab => (
-                          <button key={tab.key} onClick={() => setDataSource(tab.key as any)}
-                            className={`flex-1 px-2 py-1.5 rounded-md text-xs font-medium transition-all flex items-center justify-center space-x-1 ${
-                              dataSource === tab.key ? 'bg-primary text-white shadow-sm' : 'text-gray-400 hover:text-white'
-                            }`}>
-                            <tab.icon className="w-3.5 h-3.5" /><span>{tab.label}</span>
-                          </button>
-                        ))}
-                      </div>
+                  <div>
+                    <label className="block text-sm font-medium text-gray-300 mb-2">数据来源</label>
+                    <div className="flex bg-dark-bg rounded-lg p-1 space-x-1">
+                      {[
+                        { key: 'all', label: '全部', icon: Layers },
+                        { key: 'personal', label: '个人', icon: User },
+                        { key: 'team', label: '团队', icon: Building },
+                      ].map(tab => (
+                        <button key={tab.key} onClick={() => setDataSource(tab.key as any)}
+                          className={`flex-1 px-2 py-1.5 rounded-md text-xs font-medium transition-all flex items-center justify-center space-x-1 ${
+                            dataSource === tab.key ? 'bg-primary text-white shadow-sm' : 'text-gray-400 hover:text-white'
+                          }`}>
+                          <tab.icon className="w-3.5 h-3.5" /><span>{tab.label}</span>
+                        </button>
+                      ))}
                     </div>
-                  )}
+                  </div>
 
                   {/* 时间范围 */}
                   <div>
@@ -274,9 +277,9 @@ export default function ReportsPage() {
                       <p className="text-gray-400">生成时间：{exportData.generated_at?.substring(0, 19).replace('T', ' ')}</p>
                     </div>
                     <div className="grid grid-cols-3 gap-6">
-                      {[{ label: '待处理', value: exportData.summary?.pending ?? '--', color: 'border-l-red-500' },
-                        { label: '修复中', value: exportData.summary?.processing ?? '--', color: 'border-l-yellow-500' },
-                        { label: '已关闭', value: exportData.summary?.closed ?? '--', color: 'border-l-cyan-500' },
+                      {[{ label: '待处理', value: fsPending, color: 'border-l-red-500' },
+                        { label: '修复中', value: fsProcessing, color: 'border-l-yellow-500' },
+                        { label: '已关闭', value: fsClosed, color: 'border-l-cyan-500' },
                       ].map((s, i) => (
                         <div key={i} className={`bg-dark-bg rounded-lg p-6 border-l-4 ${s.color}`}>
                           <p className="text-sm text-gray-400">{s.label}</p>
@@ -286,27 +289,13 @@ export default function ReportsPage() {
                     </div>
                     <div className="grid grid-cols-3 gap-4">
                       {[
-                        { label: '漏洞总数', value: exportData.summary?.total ?? 0 },
-                        { label: '修复率', value: exportData.summary?.fix_rate ?? '0%', color: 'text-green-400' },
-                        { label: '漏洞密度', value: `${exportData.summary?.vuln_density ?? '--'} 条/天` },
+                        { label: '漏洞总数', value: fsTotal },
+                        { label: '修复率', value: fsFixRate, color: 'text-green-400' },
+                        { label: '高危占比', value: fsHighPct },
                       ].map((s, i) => (
                         <div key={i} className="bg-dark-bg rounded-lg p-6">
                           <p className="text-sm text-gray-400 mb-1">{s.label}</p>
                           <p className={`text-3xl font-bold ${s.color || 'text-white'}`}>{s.value}</p>
-                        </div>
-                      ))}
-                    </div>
-                    <div className="grid grid-cols-5 gap-4">
-                      {[
-                        { label: '平均处理', value: exportData.summary?.avg_processing_days ?? '--' },
-                        { label: '超期未关', value: exportData.summary?.stale_count ?? 0, color: 'text-red-400' },
-                        { label: '待分派超3天', value: exportData.summary?.stale_pending ?? '--', color: 'text-yellow-400' },
-                        { label: '处理中超7天', value: exportData.summary?.stale_processing ?? '--', color: 'text-orange-400' },
-                        { label: '高危占比', value: exportData.summary?.high_critical_pct ?? '--' },
-                      ].map((s, i) => (
-                        <div key={i} className="bg-dark-bg rounded-lg p-4">
-                          <p className="text-xs text-gray-400 mb-1">{s.label}</p>
-                          <p className={`text-2xl font-bold ${s.color || 'text-white'}`}>{s.value}</p>
                         </div>
                       ))}
                     </div>

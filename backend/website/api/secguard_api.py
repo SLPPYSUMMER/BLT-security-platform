@@ -2115,6 +2115,7 @@ class ExportSchema(BaseModel):
     severity: Optional[str] = Field(None, description="严重程度筛选: critical/high/medium/low")
     date_from: Optional[str] = Field(None, description="开始日期 (YYYY-MM-DD)")
     date_to: Optional[str] = Field(None, description="结束日期 (YYYY-MM-DD)")
+    data_source: Optional[str] = Field(None, description="数据来源: personal/team/all")
 
 
 @router.post("/reports-export", auth=None)
@@ -2132,8 +2133,12 @@ def export_reports(request: HttpRequest, payload: ExportSchema):
         queryset = queryset.filter(created_at__gte=payload.date_from)
     if payload.date_to:
         queryset = queryset.filter(created_at__lte=payload.date_to + " 23:59:59")
+    if payload.data_source == 'personal':
+        queryset = queryset.filter(team__isnull=True)
+    elif payload.data_source == 'team':
+        queryset = queryset.filter(team__isnull=False)
 
-    reports = queryset.select_related('reporter', 'assignee', 'project').order_by('-created_at')
+    reports = queryset.select_related('reporter', 'assignee', 'team').order_by('-created_at')
 
     total = queryset.count()
     pending = queryset.filter(status=Report.Status.PENDING).count()
@@ -2359,7 +2364,9 @@ def export_reports(request: HttpRequest, payload: ExportSchema):
                 "vuln_id": r.vuln_id, "title": r.title, "severity": r.severity,
                 "status": r.status, "reporter": r.reporter.username if r.reporter else "",
                 "assignee": r.assignee.username if r.assignee else "",
-                "project": r.project.name if r.project else "", "created_at": r.created_at.isoformat(),
+                "created_at": r.created_at.isoformat(),
+                "data_source": "team" if r.team else "personal",
+                "source_name": r.team.name if r.team else "个人",
             })
         return {
             "format": payload.format, "generated_at": now_cn.isoformat(),
