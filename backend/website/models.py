@@ -3881,6 +3881,8 @@ class Report(models.Model):
             models.Index(fields=["severity"], name="report_severity_idx"),
             models.Index(fields=["assignee"], name="report_assignee_idx"),
             models.Index(fields=["-created_at"], name="report_created_idx"),
+            models.Index(fields=["team"], name="report_team_idx"),
+            models.Index(fields=["reporter"], name="report_reporter_idx"),
         ]
         verbose_name = "漏洞报告"
         verbose_name_plural = "漏洞报告"

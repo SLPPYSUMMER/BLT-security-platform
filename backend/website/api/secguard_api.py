@@ -2299,10 +2299,6 @@ def export_reports(request: HttpRequest, payload: ExportSchema):
     h1{{color:#0ea5e9;border-bottom:2px solid #0ea5e9;padding-bottom:10px;font-size:24px;}}
     h2{{color:#334155;font-size:18px;margin-top:30px;border-left:4px solid #0ea5e9;padding-left:12px;}}
     .meta{{color:#64748b;font-size:13px;margin-bottom:20px;}}
-    .summary{{overflow:hidden;margin:20px 0;}}
-    .card{{float:left;width:18%;margin-right:2%;border-left:4px solid #0ea5e9;background:#f0f9ff;padding:10px 16px;border-radius:8px;box-sizing:border-box;min-height:80px;}}
-    .card .num{{font-size:28px;font-weight:bold;color:#0f172a;}}
-    .card .lbl{{font-size:12px;color:#64748b;}}
     .severity-table,.fix-table,.detail-table{{width:100%;border-collapse:collapse;margin-top:16px;}}
     .detail-table th,.detail-table td{{border:1px solid #e2e8f0;padding:8px 10px;text-align:left;font-size:13px;}}
     .detail-table th{{background:#0ea5e9;color:#fff;font-weight:600;}}
@@ -2316,15 +2312,13 @@ def export_reports(request: HttpRequest, payload: ExportSchema):
 </style></head>
 <body>
 <h1>SecGuard 安全漏洞审计报告</h1>
-<p class="meta">生成时间: {datetime.now().strftime('%Y-%m-%d %H:%M')} | 时间范围: {report_period} | 格式: {payload.format.upper()}</p>
+<p class="meta">生成时间: {timezone.localtime(timezone.now()).strftime('%Y-%m-%d %H:%M')} | 时间范围: {report_period} | 格式: {payload.format.upper()}</p>
 
-<div class="summary">
-    <div class="card"><div class="num">{total}</div><div class="lbl">漏洞总数</div></div>
-    <div class="card"><div class="num">{pending}</div><div class="lbl">待分派</div></div>
-    <div class="card"><div class="num">{processing}</div><div class="lbl">处理中</div></div>
-    <div class="card"><div class="num">{fixed}</div><div class="lbl">已修复</div></div>
-    <div class="card"><div class="num">{fix_rate}</div><div class="lbl">修复率</div></div>
-</div>
+<h2>总览</h2>
+<table class="fix-table">
+  <tr><th>漏洞总数</th><th>待分派</th><th>处理中</th><th>已修复</th><th>修复率</th></tr>
+  <tr><td style="font-weight:bold;font-size:22px;">{total}</td><td style="font-weight:bold;font-size:22px;">{pending}</td><td style="font-weight:bold;font-size:22px;">{processing}</td><td style="font-weight:bold;font-size:22px;">{fixed}</td><td style="font-weight:bold;font-size:22px;color:#0ea5e9;">{fix_rate}</td></tr>
+</table>
 
 <h2>处理效率</h2>
 <table class="fix-table">
@@ -2350,20 +2344,21 @@ def export_reports(request: HttpRequest, payload: ExportSchema):
 <p class="footer">SecGuard Sentinel — 漏洞管理与跟踪平台 | 数据基于团队权限导出</p>
 </body></html>"""
 
+    now_cn = timezone.localtime(timezone.now())
     if payload.format == "html":
         resp = HttpResponse(html, content_type="text/html; charset=utf-8")
-        resp["Content-Disposition"] = f'attachment; filename="secguard-report-html-{datetime.now().strftime("%Y%m%d")}.html"'
+        resp["Content-Disposition"] = f'attachment; filename="secguard-report-html-{now_cn.strftime("%Y%m%d")}.html"'
         return resp
     elif payload.format == "pdf":
         try:
             import weasyprint
             pdf_bytes = weasyprint.HTML(string=html).write_pdf()
             resp = HttpResponse(pdf_bytes, content_type="application/pdf")
-            resp["Content-Disposition"] = f'attachment; filename="secguard-report-pdf-{datetime.now().strftime("%Y%m%d")}.pdf"'
+            resp["Content-Disposition"] = f'attachment; filename="secguard-report-pdf-{now_cn.strftime("%Y%m%d")}.pdf"'
             return resp
         except ImportError:
             resp = HttpResponse(html, content_type="text/html; charset=utf-8")
-            resp["Content-Disposition"] = f'attachment; filename="secguard-report-html-{datetime.now().strftime("%Y%m%d")}.html"'
+            resp["Content-Disposition"] = f'attachment; filename="secguard-report-html-{now_cn.strftime("%Y%m%d")}.html"'
             return resp
     else:
         items = []
@@ -2375,7 +2370,7 @@ def export_reports(request: HttpRequest, payload: ExportSchema):
                 "project": r.project.name if r.project else "", "created_at": r.created_at.isoformat(),
             })
         return {
-            "format": payload.format, "generated_at": datetime.now().isoformat(),
+            "format": payload.format, "generated_at": now_cn.isoformat(),
             "summary": {
                 "total": total, "pending": pending, "processing": processing,
                 "fixed": fixed, "reviewing": reviewing, "closed": closed,

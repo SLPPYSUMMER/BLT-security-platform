@@ -21,6 +21,8 @@ export default function ReportsPage() {
   const [dataSource, setDataSource] = useState<'all' | 'personal' | 'team'>('all');
   const [showDatePicker, setShowDatePicker] = useState(false);
   const datePickerRef = useRef<HTMLDivElement>(null);
+  const dateFromRef = useRef<HTMLInputElement>(null);
+  const dateToRef = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     const handleClickOutside = (e: MouseEvent) => {
@@ -30,6 +32,13 @@ export default function ReportsPage() {
     };
     if (showDatePicker) document.addEventListener('mousedown', handleClickOutside);
     return () => document.removeEventListener('mousedown', handleClickOutside);
+  }, [showDatePicker]);
+
+  // 弹出时自动聚焦开始日期，触发浏览器原生日历
+  useEffect(() => {
+    if (showDatePicker) {
+      setTimeout(() => dateFromRef.current?.showPicker?.(), 100);
+    }
   }, [showDatePicker]);
 
   const buildParams = (format: string): Record<string, string> => {
@@ -158,23 +167,31 @@ export default function ReportsPage() {
                           <span>{dateFrom && dateTo ? `${dateFrom} ~ ${dateTo}` : dateFrom || dateTo || '选择日期范围'}</span>
                         </button>
                         {showDatePicker && (
-                          <div className="absolute top-full left-0 mt-2 bg-dark-card border border-dark-border rounded-xl p-4 shadow-2xl z-50 w-72">
-                            <div className="space-y-3">
-                              <div>
+                          <div className="absolute top-full left-0 mt-2 bg-dark-card border border-dark-border rounded-xl p-4 shadow-2xl z-50" style={{ width: 340 }}>
+                            <div className="flex items-end gap-3 mb-3">
+                              <div className="flex-1">
                                 <label className="block text-xs text-gray-500 mb-1">开始日期</label>
-                                <input type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
-                                  className="w-full px-3 py-2 bg-dark-bg border border-dark-border rounded-lg text-sm text-white focus:outline-none focus:border-primary" />
+                                <div className="relative">
+                                  <input ref={dateFromRef} type="date" value={dateFrom} onChange={(e) => setDateFrom(e.target.value)}
+                                    className="w-full px-3 py-2 bg-dark-bg border border-dark-border rounded-lg text-sm text-white focus:outline-none focus:border-primary appearance-none"
+                                    style={{ colorScheme: 'dark' }} />
+                                  <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
+                                </div>
                               </div>
-                              <div>
+                              <div className="flex-1">
                                 <label className="block text-xs text-gray-500 mb-1">结束日期</label>
-                                <input type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
-                                  className="w-full px-3 py-2 bg-dark-bg border border-dark-border rounded-lg text-sm text-white focus:outline-none focus:border-primary" />
+                                <div className="relative">
+                                  <input ref={dateToRef} type="date" value={dateTo} onChange={(e) => setDateTo(e.target.value)}
+                                    className="w-full px-3 py-2 bg-dark-bg border border-dark-border rounded-lg text-sm text-white focus:outline-none focus:border-primary appearance-none"
+                                    style={{ colorScheme: 'dark' }} />
+                                  <Calendar className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-gray-500 pointer-events-none" />
+                                </div>
                               </div>
-                              <button onClick={() => setShowDatePicker(false)}
-                                className="w-full py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary/80 transition-colors">
-                                确定
-                              </button>
                             </div>
+                            <button onClick={() => setShowDatePicker(false)}
+                              className="w-full py-2 bg-primary text-white text-sm rounded-lg hover:bg-primary/80 transition-colors">
+                              确定
+                            </button>
                           </div>
                         )}
                       </div>
