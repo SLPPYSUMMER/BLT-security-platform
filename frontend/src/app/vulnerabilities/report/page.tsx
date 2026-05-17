@@ -41,7 +41,6 @@ export default function ReportVulnerabilityPage() {
     reproduction_steps: '',
     impact_scope: '',
     cve_id: '',
-    project_id: 1,
     assignee_id: defaultAssigneeId,
     personal: defaultPersonal,
   });

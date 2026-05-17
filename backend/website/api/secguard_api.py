@@ -98,7 +98,7 @@ class ReportCreateSchema(BaseModel):
     title: str = Field(..., max_length=255, description="漏洞标题")
     description: str = Field(..., description="漏洞详细描述")
     severity: str = Field("medium", description="严重程度: critical/high/medium/low")
-    project_id: int = Field(..., description="所属项目ID")
+    project_id: int = Field(1, description="所属项目ID（默认项目1）")
     cve_id: Optional[str] = Field(None, description="CVE编号（可选）")
     affected_url: Optional[str] = Field(None, description="受影响的URL")
     reproduction_steps: Optional[str] = Field(None, description="复现步骤")
@@ -736,7 +736,15 @@ def create_report(request: HttpRequest, payload: ReportCreateSchema):
     try:
         project = Project.objects.get(id=payload.project_id)
     except Project.DoesNotExist:
-        raise HttpError(400, f"项目ID {payload.project_id} 不存在，请选择有效的项目")
+        # 系统初始化后可能还没有项目，自动创建默认项目
+        if payload.project_id == 1:
+            project = Project.objects.create(
+                name='默认项目',
+                description='系统自动创建的默认项目',
+                slug='default-project',
+            )
+        else:
+            raise HttpError(400, f"项目ID {payload.project_id} 不存在，请选择有效的项目")
 
     assignee = None
     if payload.assignee_id:
@@ -842,9 +850,9 @@ def create_report_with_attachments(request: HttpRequest):
         assignee_id = None
 
     try:
-        project_id = int(form.get("project_id") or 0)
+        project_id = int(form.get("project_id") or 1)
     except (TypeError, ValueError):
-        project_id = 0
+        project_id = 1
 
     payload = ReportCreateSchema(
         title=form.get("title", ""),
