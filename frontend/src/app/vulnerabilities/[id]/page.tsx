@@ -27,6 +27,12 @@ export default function VulnerabilityDetailPage() {
   const [attachments, setAttachments] = useState<any[]>([]);
   const [uploading, setUploading] = useState(false);
   const [selectedFile, setSelectedFile] = useState<File | null>(null);
+  const allowedAttachmentExtensions = new Set([
+    'jpg', 'jpeg', 'png', 'gif', 'pdf',
+    'zip', 'tar', 'gz', 'doc', 'docx',
+    'txt', 'py', 'js', 'sh',
+  ]);
+  const maxAttachmentSize = 50 * 1024 * 1024;
 
   const isStaff = user?.is_staff;
   const role = user?.role;
@@ -124,7 +130,16 @@ export default function VulnerabilityDetailPage() {
 
   const handleFileSelect = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
-    if (file) setSelectedFile(file);
+    if (file) {
+      const ext = file.name.includes('.') ? file.name.split('.').pop()?.toLowerCase() : '';
+      if (!ext || !allowedAttachmentExtensions.has(ext)) {
+        alert(`不支持的附件类型：${file.name}`);
+      } else if (file.size > maxAttachmentSize) {
+        alert(`附件不能超过 50MB：${file.name}`);
+      } else {
+        setSelectedFile(file);
+      }
+    }
     e.target.value = '';
   };
 

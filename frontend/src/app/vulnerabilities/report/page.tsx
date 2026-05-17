@@ -4,7 +4,7 @@ import { useState, useEffect } from 'react';
 import { useRouter } from 'next/navigation';
 import Sidebar from '@/components/Sidebar';
 import Header from '@/components/Header';
-import { reportApi, teamsApi, attachmentApi } from '@/services/api';
+import { reportApi, teamsApi } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
 import { Send, Loader2, User, Paperclip, Upload, X, FileText } from 'lucide-react';
 
@@ -15,6 +15,14 @@ export default function ReportVulnerabilityPage() {
   const [duplicateWarn, setDuplicateWarn] = useState('');
   const [members, setMembers] = useState<any[]>([]);
   const [selectedFiles, setSelectedFiles] = useState<File[]>([]);
+  const [fileStatuses, setFileStatuses] = useState<Record<string, 'pending' | 'uploading' | 'uploaded' | 'failed'>>({});
+
+  const allowedAttachmentExtensions = new Set([
+    'jpg', 'jpeg', 'png', 'gif', 'pdf',
+    'zip', 'tar', 'gz', 'doc', 'docx',
+    'txt', 'py', 'js', 'sh',
+  ]);
+  const maxAttachmentSize = 50 * 1024 * 1024;
   
   const { user } = useAuth();
   const isStaff = user?.is_staff;
@@ -76,15 +84,21 @@ export default function ReportVulnerabilityPage() {
     try {
       const payload = { ...formData };
       if (!payload.assignee_id) delete (payload as any).assignee_id;
-      const result = await reportApi.create(payload);
+      if (selectedFiles.length > 0) {
+        setFileStatuses(Object.fromEntries(selectedFiles.map(file => [fileKey(file), 'uploading'])));
+      }
+      const result = selectedFiles.length > 0
+        ? await reportApi.createWithAttachments(payload, selectedFiles)
+        : await reportApi.create(payload);
       const vulnId = result.vuln_id || result.vuln_id;
-      if (selectedFiles.length > 0 && vulnId) {
-        for (const file of selectedFiles) {
-          await attachmentApi.upload(vulnId, file).catch(() => {});
-        }
+      if (selectedFiles.length > 0) {
+        setFileStatuses(Object.fromEntries(selectedFiles.map(file => [fileKey(file), 'uploaded'])));
       }
       router.push(vulnId ? `/vulnerabilities/${vulnId}` : '/vulnerabilities');
     } catch (err: any) {
+      if (selectedFiles.length > 0) {
+        setFileStatuses(Object.fromEntries(selectedFiles.map(file => [fileKey(file), 'failed'])));
+      }
       setError(err.message || '提交失败');
     } finally {
       setLoading(false);
@@ -93,21 +107,61 @@ export default function ReportVulnerabilityPage() {
 
   const update = (key: string, value: any) => setFormData({ ...formData, [key]: value });
 
+  const fileKey = (file: File) => `${file.name}-${file.size}-${file.lastModified}`;
+
   const handleAddFiles = (e: React.ChangeEvent<HTMLInputElement>) => {
-    if (e.target.files) {
-      setSelectedFiles(prev => [...prev, ...Array.from(e.target.files!)]);
+    const files = Array.from(e.target.files || []);
+    if (files.length > 0) {
+      const invalidFile = files.find(file => {
+        const ext = file.name.includes('.') ? file.name.split('.').pop()?.toLowerCase() : '';
+        return !ext || !allowedAttachmentExtensions.has(ext) || file.size > maxAttachmentSize;
+      });
+      if (invalidFile) {
+        const ext = invalidFile.name.includes('.') ? invalidFile.name.split('.').pop()?.toLowerCase() : '';
+        setError(
+          !ext || !allowedAttachmentExtensions.has(ext)
+            ? `不支持的附件类型：${invalidFile.name}`
+            : `附件不能超过 50MB：${invalidFile.name}`
+        );
+        e.target.value = '';
+        return;
+      }
+      setError('');
+      setSelectedFiles(prev => [...prev, ...files]);
+      setFileStatuses(prev => ({
+        ...prev,
+        ...Object.fromEntries(files.map(file => [fileKey(file), 'pending'] as const)),
+      }));
       e.target.value = '';
     }
   };
 
   const removeFile = (index: number) => {
-    setSelectedFiles(prev => prev.filter((_, i) => i !== index));
+    setSelectedFiles(prev => {
+      const file = prev[index];
+      if (file) {
+        setFileStatuses(statuses => {
+          const next = { ...statuses };
+          delete next[fileKey(file)];
+          return next;
+        });
+      }
+      return prev.filter((_, i) => i !== index);
+    });
   };
 
   const formatSize = (bytes: number) => {
     if (bytes < 1024) return `${bytes} B`;
     if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
     return `${(bytes / (1024 * 1024)).toFixed(1)} MB`;
+  };
+
+  const uploadStatusLabel = (file: File) => {
+    const status = fileStatuses[fileKey(file)] || 'pending';
+    if (status === 'uploading') return { text: '上传中', className: 'text-yellow-400 bg-yellow-500/10 border-yellow-500/30' };
+    if (status === 'uploaded') return { text: '已上传', className: 'text-green-400 bg-green-500/10 border-green-500/30' };
+    if (status === 'failed') return { text: '上传失败', className: 'text-red-400 bg-red-500/10 border-red-500/30' };
+    return { text: '待随报告提交', className: 'text-gray-400 bg-gray-500/10 border-gray-500/30' };
   };
 
   return (
@@ -241,7 +295,9 @@ export default function ReportVulnerabilityPage() {
               <div className="flex items-center space-x-2 mb-3">
                 <Paperclip className="w-5 h-5 text-primary" />
                 <h3 className="text-sm font-semibold text-white">附件（可选）</h3>
-                <span className="text-xs text-gray-600">POC代码、截图等</span>
+                <span className="text-xs text-gray-600">
+                  {selectedFiles.length > 0 ? `已选择 ${selectedFiles.length} 个文件` : 'POC代码、截图等'}
+                </span>
               </div>
 
               <label className="block p-4 border-2 border-dashed border-dark-border hover:border-gray-500 hover:bg-dark-hover rounded-lg text-center cursor-pointer transition-all">
@@ -262,9 +318,12 @@ export default function ReportVulnerabilityPage() {
                         <FileText className="w-4 h-4 text-green-400 flex-shrink-0" />
                         <span className="text-sm text-white truncate">{file.name}</span>
                         <span className="text-xs text-gray-500 flex-shrink-0">({formatSize(file.size)})</span>
+                        <span className={`text-xs border rounded-full px-2 py-0.5 flex-shrink-0 ${uploadStatusLabel(file).className}`}>
+                          {uploadStatusLabel(file).text}
+                        </span>
                       </div>
-                      <button onClick={() => removeFile(i)}
-                        className="p-1 text-gray-500 hover:text-red-400 flex-shrink-0">
+                      <button type="button" onClick={() => removeFile(i)} disabled={loading}
+                        className="p-1 text-gray-500 hover:text-red-400 flex-shrink-0 disabled:opacity-40">
                         <X className="w-4 h-4" />
                       </button>
                     </div>
