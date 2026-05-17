@@ -46,24 +46,29 @@ export default function ScansPage() {
   // 创建任务时的身份选择
   const [createDataSource, setCreateDataSource] = useState<'personal' | 'team'>('team');  // 创建时的身份：个人/团队
   const [perPage, setPerPage] = useState(20);
+  const [personalCount, setPersonalCount] = useState(0);
+  const [teamCount, setTeamCount] = useState(0);
 
   const fetchScans = async (showLoading: boolean = true) => {
     if (showLoading) setLoading(true);
     else setRefreshing(true);  // 后台刷新用单独的状态
-    
+
     try {
       const params: Record<string, string | number> = { page, per_page: perPage };
       if (statusFilter) params.status = statusFilter;
+      if (dataSource !== 'all') params.data_source = dataSource;
       const data = await scansApi.list(params);
       setScans(Array.isArray(data.items) ? data.items : []);
       setTotal(data.total_count || 0);
-    } catch {} finally { 
+      setPersonalCount(data.personal_count || 0);
+      setTeamCount(data.team_count || 0);
+    } catch {} finally {
       if (showLoading) setLoading(false);
       else setRefreshing(false);
     }
   };
 
-  useEffect(() => { fetchScans(true); }, [page, perPage, statusFilter]);
+  useEffect(() => { fetchScans(true); }, [page, perPage, statusFilter, dataSource]);
 
   // [单团队模式] 加载用户的当前团队信息
   useEffect(() => {
@@ -112,20 +117,6 @@ export default function ScansPage() {
       activeRef.current = false;
     }
   }, [scans]);
-
-  // 根据数据来源和团队过滤
-  const filteredScans = scans.filter(s => {
-    if (dataSource === 'all') return true;
-    if (dataSource === 'personal') return s.data_source === 'personal';
-    if (dataSource === 'team') {
-      // [单团队模式] 直接匹配团队数据源
-      return s.data_source === 'team';
-    }
-    return true;
-  });
-
-  const personalCount = scans.filter(s => s.data_source === 'personal').length;
-  const teamCount = scans.filter(s => s.data_source === 'team').length;
 
   const toggleGroup = (group: string) => {
     setExpandedGroups(prev => {
@@ -552,13 +543,13 @@ export default function ScansPage() {
                 {/* 数据来源 Tab 切换 */}
                 <div className="flex bg-dark-bg rounded-lg p-1 space-x-1">
                   {[
-                    { key: 'all', label: `全部 (${total})`, icon: Layers },
+                    { key: 'all', label: `全部 (${personalCount + teamCount})`, icon: Layers },
                     { key: 'personal', label: `👤 个人 (${personalCount})`, icon: User },
                     { key: 'team', label: `🏢 团队 (${teamCount})`, icon: Building },
                   ].map(tab => (
                     <button
                       key={tab.key}
-                      onClick={() => setDataSource(tab.key as any)}
+                      onClick={() => { setDataSource(tab.key as any); setPage(1); }}
                       className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all flex items-center space-x-1.5 ${
                         dataSource === tab.key
                           ? 'bg-primary text-white shadow-sm'
@@ -593,7 +584,7 @@ export default function ScansPage() {
               <thead>
                 <tr className="border-b border-dark-border">
                   <th className="text-left px-4 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider w-12">
-                    <input type="checkbox" checked={selectedIds.size === filteredScans.length && filteredScans.length > 0}
+                    <input type="checkbox" checked={selectedIds.size === scans.length && scans.length > 0}
                       onChange={selectAll}
                       className="rounded bg-dark-bg border-dark-border accent-primary" />
                   </th>
@@ -611,9 +602,9 @@ export default function ScansPage() {
               <tbody className="divide-y divide-dark-border">
                 {loading ? (
                   <tr><td colSpan={10} className="px-6 py-12 text-center"><Loader2 className="w-6 h-6 text-primary animate-spin mx-auto" /></td></tr>
-                ) : filteredScans.length === 0 ? (
+                ) : scans.length === 0 ? (
                   <tr><td colSpan={10} className="px-6 py-12 text-center text-gray-500">暂无扫描任务，请创建新任务</td></tr>
-                ) : filteredScans.map((task) => {
+                ) : scans.map((task) => {
                   const si = statusInfo(task.status);
                   const canDelete = task.status !== 'running';
                   const canCancel = task.status === 'running';

@@ -39,19 +39,25 @@ export default function AssetsPage() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(0);
+  const [personalCount, setPersonalCount] = useState(0);
+  const [teamCount, setTeamCount] = useState(0);
 
   const fetchAssets = async () => {
     setLoading(true);
     try {
-      const data = await assetsApi.list({ page: String(page), per_page: String(perPage) });
+      const params: Record<string, string> = { page: String(page), per_page: String(perPage) };
+      if (dataSource !== 'all') params.data_source = dataSource;
+      const data = await assetsApi.list(params);
       setAssets(Array.isArray(data.items) ? data.items : []);
       setTotal(data.total_count || 0);
+      setPersonalCount(data.personal_count || 0);
+      setTeamCount(data.team_count || 0);
     } catch {} finally {
       setLoading(false);
     }
   };
 
-  useEffect(() => { fetchAssets(); }, [page, perPage]);
+  useEffect(() => { fetchAssets(); }, [page, perPage, dataSource]);
 
   // 监听团队切换，自动重置数据源过滤状态
   const prevTeamIdRef = useRef<number | null>(null);
@@ -82,18 +88,8 @@ export default function AssetsPage() {
     const matchesSearch = !searchQuery ||
       asset.name?.toLowerCase().includes(searchQuery.toLowerCase()) ||
       String(asset.id).includes(searchQuery);
-    let matchesDataSource = dataSource === 'all';
-    if (dataSource === 'personal') {
-      matchesDataSource = asset.data_source === 'personal';
-    } else if (dataSource === 'team') {
-      // [单团队模式] 直接匹配团队数据源，无需选择具体团队
-      matchesDataSource = asset.data_source === 'team';
-    }
-    return matchesType && matchesStatus && matchesSearch && matchesDataSource;
+    return matchesType && matchesStatus && matchesSearch;
   });
-
-  const personalCount = assets.filter(a => a.data_source === 'personal').length;
-  const teamCount = assets.filter(a => a.data_source === 'team').length;
 
   // 删除单个资产（按目标URL）
   const handleDelete = async (target: string, synId: number) => {
@@ -241,13 +237,13 @@ export default function AssetsPage() {
                 {/* 数据来源 Tab 切换（含团队下拉） */}
                 <div className="flex bg-dark-bg rounded-lg p-1 space-x-1">
                   {[
-                    { key: 'all', label: `全部 (${assets.length})`, icon: Layers },
+                    { key: 'all', label: `全部 (${personalCount + teamCount})`, icon: Layers },
                     { key: 'personal', label: `👤 个人 (${personalCount})`, icon: User },
                     { key: 'team', label: `🏢 团队 (${teamCount})`, icon: Building },
                   ].map(tab => (
                     <button
                       key={tab.key}
-                      onClick={() => setDataSource(tab.key as any)}
+                      onClick={() => { setDataSource(tab.key as any); setPage(1); }}
                       className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all flex items-center space-x-1.5 ${
                         dataSource === tab.key
                           ? 'bg-primary text-white shadow-sm'

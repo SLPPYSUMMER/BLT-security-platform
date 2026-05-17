@@ -834,7 +834,8 @@ def list_reports(
     project_id: Optional[int] = Query(None, description="按项目筛选"),
     search: Optional[str] = Query(None, description="关键词搜索（标题/描述）"),
     sort_by: Optional[str] = Query(None, description="排序字段: created_at/severity/status"),
-    order: Optional[str] = Query("desc", description="排序方向: asc/desc")
+    order: Optional[str] = Query("desc", description="排序方向: asc/desc"),
+    data_source: Optional[str] = Query(None, description="数据来源: personal/team"),
 ):
     """
     获取漏洞报告列表（支持多维度筛选和分页）
@@ -843,6 +844,15 @@ def list_reports(
     queryset = Report.objects.all()
 
     queryset = filter_by_team(queryset, request)
+
+    # Tab 统计数 — 基于用户权限的基准总数，不受任何筛选影响
+    base_personal_count = queryset.filter(team__isnull=True).count()
+    base_team_count = queryset.filter(team__isnull=False).count()
+
+    if data_source == 'personal':
+        queryset = queryset.filter(team__isnull=True)
+    elif data_source == 'team':
+        queryset = queryset.filter(team__isnull=False)
 
     if status:
         queryset = queryset.filter(status=status)
@@ -911,6 +921,8 @@ def list_reports(
     return {
         "items": result_items,
         "total_count": total_count,
+        "personal_count": base_personal_count,
+        "team_count": base_team_count,
         "page": page,
         "per_page": per_page,
     }
@@ -1675,9 +1687,19 @@ def list_scans(
     page: int = Query(1, ge=1),
     per_page: int = Query(20, ge=1, le=100),
     status: Optional[str] = Query(None),
+    data_source: Optional[str] = Query(None, description="数据来源: personal/team"),
 ):
     queryset = ScanTask.objects.all()
     queryset = filter_by_team(queryset, request)
+
+    # Tab 统计数 — 基于用户权限的基准总数，不受任何筛选影响
+    base_personal_count = queryset.filter(team__isnull=True).count()
+    base_team_count = queryset.filter(team__isnull=False).count()
+
+    if data_source == 'personal':
+        queryset = queryset.filter(team__isnull=True)
+    elif data_source == 'team':
+        queryset = queryset.filter(team__isnull=False)
     if status:
         queryset = queryset.filter(status=status)
 
@@ -1721,7 +1743,7 @@ def list_scans(
             team_id=t.team_id if t.team_id else None,
         ))
 
-    return {"items": result, "total_count": total_count, "page": page, "per_page": per_page}
+    return {"items": result, "total_count": total_count, "personal_count": base_personal_count, "team_count": base_team_count, "page": page, "per_page": per_page}
 
 
 @router.post("/scans")
@@ -2427,7 +2449,8 @@ _TYPE_LABEL_MAP = {
 @router.get("/assets")
 def list_assets(request: HttpRequest,
                 page: int = Query(1, ge=1, description="页码"),
-                per_page: int = Query(20, ge=1, le=100, description="每页数量")):
+                per_page: int = Query(20, ge=1, le=100, description="每页数量"),
+                data_source: Optional[str] = Query(None, description="数据来源: personal/team")):
     if not request.user.is_authenticated:
         raise HttpError(400, "请先登录")
 
@@ -2546,11 +2569,21 @@ def list_assets(request: HttpRequest,
     # 按最后扫描时间倒序
     items.sort(key=lambda x: x.get("last_scan") or "", reverse=True)
 
+    # Tab 统计数 — 基准总数，不受筛选影响
+    base_personal_count = sum(1 for x in items if x.get("data_source") == "personal")
+    base_team_count = sum(1 for x in items if x.get("data_source") == "team")
+
+    # 按数据来源过滤（仅影响列表展示）
+    if data_source == 'personal':
+        items = [x for x in items if x.get("data_source") == "personal"]
+    elif data_source == 'team':
+        items = [x for x in items if x.get("data_source") == "team"]
+
     total_count = len(items)
     start = (page - 1) * per_page
     end = start + per_page
 
-    return {"items": items[start:end], "total_count": total_count, "page": page, "per_page": per_page}
+    return {"items": items[start:end], "total_count": total_count, "personal_count": base_personal_count, "team_count": base_team_count, "page": page, "per_page": per_page}
 
 
 # ==============================================================================

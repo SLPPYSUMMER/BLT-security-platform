@@ -25,6 +25,8 @@ export default function VulnerabilitiesPage() {
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
   const [perPage, setPerPage] = useState(20);
+  const [personalCount, setPersonalCount] = useState(0);
+  const [teamCount, setTeamCount] = useState(0);
 
   const fetchReports = async () => {
     setLoading(true);
@@ -35,9 +37,12 @@ export default function VulnerabilitiesPage() {
       if (statusFilter !== 'all') params.status = statusFilter;
       if (searchTerm) params.search = searchTerm;
       if (sortBy) { params.sort_by = sortBy; params.order = sortOrder; }
+      if (dataSource !== 'all') params.data_source = dataSource;
       const data = await reportApi.list(params);
       setReports(Array.isArray(data.items) ? data.items : []);
       setTotal(data.total_count || 0);
+      setPersonalCount(data.personal_count || 0);
+      setTeamCount(data.team_count || 0);
     } catch (err: any) {
       setError(err.message);
     } finally {
@@ -45,7 +50,7 @@ export default function VulnerabilitiesPage() {
     }
   };
 
-  useEffect(() => { fetchReports(); }, [page, perPage, severityFilter, statusFilter, sortBy, sortOrder]);
+  useEffect(() => { fetchReports(); }, [page, perPage, severityFilter, statusFilter, sortBy, sortOrder, dataSource]);
 
   // 监听团队切换，自动重置数据源过滤状态
 
@@ -57,20 +62,6 @@ export default function VulnerabilitiesPage() {
     const isPersonal = vuln.data_source === 'personal' && !vuln.team_id;
     return (isPersonal && vuln.status === 'pending') ? 'processing' : vuln.status;
   };
-
-  // 根据数据来源和团队过滤
-  const filteredReports = reports.filter(r => {
-    if (dataSource === 'all') return true;
-    if (dataSource === 'personal') return r.data_source === 'personal';
-    if (dataSource === 'team') {
-      // [单团队模式] 直接匹配团队数据源
-      return r.data_source === 'team';
-    }
-    return true;
-  });
-
-  const personalCount = reports.filter(r => r.data_source === 'personal').length;
-  const teamCount = reports.filter(r => r.data_source === 'team').length;
 
   // 批量操作功能
   const handleDelete = async (vulnId: string) => {
@@ -106,10 +97,10 @@ export default function VulnerabilitiesPage() {
 
   // 切换全选
   const toggleSelectAll = () => {
-    if (selectedIds.size === filteredReports.length && filteredReports.length > 0) {
+    if (selectedIds.size === reports.length && reports.length > 0) {
       setSelectedIds(new Set());
     } else {
-      setSelectedIds(new Set(filteredReports.map(r => r.vuln_id)));
+      setSelectedIds(new Set(reports.map(r => r.vuln_id)));
     }
   };
 
@@ -181,13 +172,13 @@ export default function VulnerabilitiesPage() {
                 {/* 数据来源 Tab 切换 */}
                 <div className="flex bg-dark-bg rounded-lg p-1 space-x-1">
                   {[
-                    { key: 'all', label: `全部 (${total})`, icon: Layers },
+                    { key: 'all', label: `全部 (${personalCount + teamCount})`, icon: Layers },
                     { key: 'personal', label: `👤 个人 (${personalCount})`, icon: User },
                     { key: 'team', label: `🏢 团队 (${teamCount})`, icon: Building },
                   ].map(tab => (
                     <button
                       key={tab.key}
-                      onClick={() => setDataSource(tab.key as any)}
+                      onClick={() => { setDataSource(tab.key as any); setPage(1); }}
                       className={`px-3 py-1.5 rounded-md text-xs font-medium transition-all flex items-center space-x-1.5 ${
                         dataSource === tab.key
                           ? 'bg-primary text-white shadow-sm'
@@ -206,7 +197,7 @@ export default function VulnerabilitiesPage() {
               <thead>
                 <tr className="border-b border-dark-border">
                   <th className="px-6 py-4">
-                    <input type="checkbox" checked={selectedIds.size === filteredReports.length && filteredReports.length > 0}
+                    <input type="checkbox" checked={selectedIds.size === reports.length && reports.length > 0}
                       onChange={toggleSelectAll} className="rounded bg-dark-bg border-dark-border accent-primary" />
                   </th>
                   <th className="text-left px-6 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider">漏洞编号</th>
@@ -223,9 +214,9 @@ export default function VulnerabilitiesPage() {
               <tbody className="divide-y divide-dark-border">
                 {loading ? (
                   <tr><td colSpan={10} className="px-6 py-12 text-center"><Loader2 className="w-6 h-6 text-primary animate-spin mx-auto" /></td></tr>
-                ) : filteredReports.length === 0 ? (
+                ) : reports.length === 0 ? (
                   <tr><td colSpan={10} className="px-6 py-12 text-center text-gray-500">暂无漏洞数据</td></tr>
-                ) : filteredReports.map((r) => (
+                ) : reports.map((r) => (
                   <tr key={r.vuln_id} className="hover:bg-dark-hover transition-colors group">
                     <td className="px-6 py-4">
                       <input type="checkbox" checked={selectedIds.has(r.vuln_id)}

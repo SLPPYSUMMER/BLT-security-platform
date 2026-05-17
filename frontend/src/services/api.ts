@@ -56,7 +56,7 @@ export const authApi = {
 export const reportApi = {
   list: (params?: Record<string, string | number>) => {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<{ items: any[]; total_count: number; page: number; per_page: number }>(`/reports${qs ? `?${qs}` : ''}`);
+    return request<{ items: any[]; total_count: number; personal_count: number; team_count: number; page: number; per_page: number }>(`/reports${qs ? `?${qs}` : ''}`);
   },
   get: (vulnId: string) => request<any>(`/reports/${vulnId}`),
   create: (data: any) => request<any>('/reports', { method: 'POST', body: JSON.stringify(data) }),
@@ -151,7 +151,7 @@ export const STATUS_MAP: Record<string, { label: string; color: string }> = {
 export const scansApi = {
   list: (params?: Record<string, string | number>) => {
     const qs = new URLSearchParams(params as Record<string, string>).toString();
-    return request<{ items: any[]; total_count: number; page: number; per_page: number }>(`/scans${qs ? `?${qs}` : ''}`);
+    return request<{ items: any[]; total_count: number; personal_count: number; team_count: number; page: number; per_page: number }>(`/scans${qs ? `?${qs}` : ''}`);
   },
   create: (data: {
     target: string;
@@ -179,7 +179,7 @@ export const scansApi = {
 export const assetsApi = {
   list: (params?: Record<string, string>) => {
     const qs = params ? new URLSearchParams(params).toString() : '';
-    return request<{ items: any[]; total_count: number; page: number; per_page: number }>(`/assets${qs ? `?${qs}` : ''}`);
+    return request<{ items: any[]; total_count: number; personal_count: number; team_count: number; page: number; per_page: number }>(`/assets${qs ? `?${qs}` : ''}`);
   },
   delete: (target: string) =>
     request<{ success: boolean; deleted: number; skipped: number; message: string }>('/assets/batch-delete', {
