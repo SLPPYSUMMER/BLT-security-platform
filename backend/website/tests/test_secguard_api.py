@@ -132,11 +132,13 @@ class ReportCRUDTests(SecGuardAPITestCase):
             "title": "SQL注入漏洞",
             "description": "这是一个SQL注入漏洞的详细描述...",
             "severity": "critical",
-            "project_id": self.project.id
+            "project_id": self.project.id,
+            "impact_scope": "影响登录用户和后台管理接口"
         }
         report = ReportCreateSchema(**valid_data)
         self.assertEqual(report.title, "SQL注入漏洞")
         self.assertEqual(report.severity, "critical")
+        self.assertEqual(report.impact_scope, "影响登录用户和后台管理接口")
 
     def test_create_report_invalid_severity(self):
         """测试无效严重程度验证"""
@@ -147,7 +149,21 @@ class ReportCRUDTests(SecGuardAPITestCase):
                 title="测试",
                 description="描述内容" * 10,
                 severity="invalid_severity",
-                project_id=self.project.id
+                project_id=self.project.id,
+                impact_scope="影响范围"
+            )
+
+    def test_create_report_requires_impact_scope(self):
+        """测试创建报告时影响范围必填"""
+        from website.api.secguard_api import ReportCreateSchema
+
+        with self.assertRaises(Exception):
+            ReportCreateSchema(
+                title="测试漏洞",
+                description="描述内容" * 10,
+                severity="high",
+                project_id=self.project.id,
+                impact_scope="   "
             )
 
     def test_report_model_creation(self):
@@ -259,7 +275,8 @@ class DataValidationTests(SecGuardAPITestCase):
                 title=long_title,
                 description="描述内容" * 10,
                 severity="medium",
-                project_id=self.project.id
+                project_id=self.project.id,
+                impact_scope="影响范围"
             )
 
 

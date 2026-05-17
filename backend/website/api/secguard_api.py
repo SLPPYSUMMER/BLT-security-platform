@@ -93,14 +93,14 @@ class UserSchema(BaseModel):
 
 
 class ReportCreateSchema(BaseModel):
-    title: str = Field(..., description="漏洞标题")
+    title: str = Field(..., max_length=255, description="漏洞标题")
     description: str = Field(..., description="漏洞详细描述")
     severity: str = Field("medium", description="严重程度: critical/high/medium/low")
     project_id: int = Field(..., description="所属项目ID")
     cve_id: Optional[str] = Field(None, description="CVE编号（可选）")
     affected_url: Optional[str] = Field(None, description="受影响的URL")
     reproduction_steps: Optional[str] = Field(None, description="复现步骤")
-    impact_scope: Optional[str] = Field(None, description="影响范围")
+    impact_scope: str = Field(..., description="影响范围")
     assignee_id: Optional[int] = Field(None, description="指派处理人ID")
     personal: bool = Field(False, description="以个人身份提交（不关联团队）")
 
@@ -116,6 +116,12 @@ class ReportCreateSchema(BaseModel):
         if v and UTILS_AVAILABLE:
             return rebuild_safe_url(v) if rebuild_safe_url else v
         return v
+
+    @validator('impact_scope')
+    def validate_impact_scope(cls, v):
+        if not v or not v.strip():
+            raise HttpError(400, "影响范围为必填项")
+        return v.strip()
 
 
 class ReportDeleteSchema(BaseModel):

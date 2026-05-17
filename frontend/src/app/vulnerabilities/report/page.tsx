@@ -70,6 +70,7 @@ export default function ReportVulnerabilityPage() {
     if (!formData.title.trim()) { setError('请输入漏洞标题'); return; }
     if (!formData.description.trim()) { setError('请输入漏洞描述'); return; }
     if (formData.description.trim().length < 10) { setError('漏洞描述至少需要10个字符'); return; }
+    if (!formData.impact_scope.trim()) { setError('影响范围为必填项'); return; }
 
     setLoading(true);
     try {
