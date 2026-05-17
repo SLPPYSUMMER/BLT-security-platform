@@ -52,6 +52,12 @@ export default function VulnerabilitiesPage() {
   const sev = (s: string) => SEVERITY_MAP[s] || { label: s, color: 'text-gray-400', bg: 'bg-gray-500' };
   const sta = (s: string) => STATUS_MAP[s] || { label: s, color: 'text-gray-400' };
 
+  // 个人漏洞状态优化（与详情页保持一致：pending → processing）
+  const getEffectiveStatus = (vuln: any) => {
+    const isPersonal = vuln.data_source === 'personal' && !vuln.team_id;
+    return (isPersonal && vuln.status === 'pending') ? 'processing' : vuln.status;
+  };
+
   // 根据数据来源和团队过滤
   const filteredReports = reports.filter(r => {
     if (dataSource === 'all') return true;

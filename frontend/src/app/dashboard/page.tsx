@@ -32,6 +32,12 @@ export default function DashboardPage() {
   const sev = (s: string) => SEVERITY_MAP[s] || { label: s, color: 'text-gray-400', bg: 'bg-gray-500' };
   const sta = (s: string) => STATUS_MAP[s] || { label: s, color: 'text-gray-400' };
 
+  // 个人漏洞状态优化（与详情页保持一致：pending → processing）
+  const getEffectiveStatus = (vuln: any) => {
+    const isPersonal = vuln.data_source === 'personal' && !vuln.team_id;
+    return (isPersonal && vuln.status === 'pending') ? 'processing' : vuln.status;
+  };
+
   const statCards = [
     { title: '漏洞总数', value: stats?.total_reports ?? '--', icon: ShieldCheck, color: 'text-primary', bgColor: 'bg-primary/10' },
     { title: '待处理', value: stats?.pending_count ?? '--', icon: AlertTriangle, color: 'text-red-400', bgColor: 'bg-red-500/10' },
@@ -106,7 +112,7 @@ export default function DashboardPage() {
                       <div className="flex items-center space-x-3 mb-1">
                         <span className="text-xs text-gray-500 font-mono">{v.vuln_id}</span>
                         <span className={`px-2 py-0.5 rounded text-xs font-medium ${sev(v.severity).bg} text-white`}>{sev(v.severity).label}</span>
-                        <span className={`text-xs ${sta(v.status).color}`}>{sta(v.status).label}</span>
+                        <span className={`text-xs ${sta(getEffectiveStatus(v)).color}`}>{sta(getEffectiveStatus(v)).label}</span>
                         {/* 数据来源标签 */}
                         <span className={`inline-flex items-center px-2 py-0.5 rounded-full text-xs font-medium ${
                           v.data_source === 'personal'

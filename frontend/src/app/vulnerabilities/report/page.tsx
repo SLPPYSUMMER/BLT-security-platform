@@ -6,7 +6,7 @@ import Sidebar from '@/components/Sidebar';
 import Header from '@/components/Header';
 import { reportApi, teamsApi, attachmentApi } from '@/services/api';
 import { useAuth } from '@/contexts/AuthContext';
-import { Save, Send, Loader2, AlertCircle, User, Paperclip, Upload, X, FileText } from 'lucide-react';
+import { Send, Loader2, User, Paperclip, Upload, X, FileText } from 'lucide-react';
 
 export default function ReportVulnerabilityPage() {
   const router = useRouter();
@@ -125,16 +125,40 @@ export default function ReportVulnerabilityPage() {
             {error && <div className="bg-red-500/10 border border-red-500/30 text-red-400 px-4 py-3 rounded-lg text-sm">{error}</div>}
 
             {hasTeam && (
-              <div className="flex items-center space-x-3">
-                <label className="relative inline-flex items-center cursor-pointer">
-                  <input type="checkbox" checked={formData.personal} onChange={(e) => update('personal', e.target.checked)}
-                    className="sr-only peer" />
-                  <div className="w-11 h-6 bg-dark-border rounded-full peer peer-checked:after:translate-x-full rtl:peer-checked:after:-translate-x-full peer-checked:bg-primary after:content-[''] after:absolute after:top-[2px] after:start-[2px] after:bg-white after:rounded-full after:h-5 after:w-5 after:transition-all"></div>
-                </label>
-                <span className="text-sm text-gray-300">
-                  {formData.personal ? '个人漏洞（不关联团队）' : '提交到团队'}
-                </span>
-              </div>
+              <fieldset className="space-y-3">
+                <div className="flex items-center justify-between gap-4">
+                  <legend className="text-sm font-medium text-gray-300">漏洞归属</legend>
+                  <span className="text-xs text-gray-500">当前：{formData.personal ? '个人漏洞' : '团队漏洞'}</span>
+                </div>
+                <div className="flex flex-wrap gap-6 rounded-lg border border-dark-border bg-dark-bg px-4 py-3">
+                  <label className="flex cursor-pointer items-start gap-3 text-gray-300">
+                    <input
+                      type="radio"
+                      name="reportOwnership"
+                      checked={formData.personal}
+                      onChange={() => update('personal', true)}
+                      className="mt-1 h-4 w-4 border-dark-border bg-dark-card text-primary focus:ring-2 focus:ring-primary focus:ring-offset-0"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-white">个人漏洞</span>
+                      <span className="block text-xs text-gray-500">不关联团队，处理人自动设为自己</span>
+                    </span>
+                  </label>
+                  <label className="flex cursor-pointer items-start gap-3 text-gray-300">
+                    <input
+                      type="radio"
+                      name="reportOwnership"
+                      checked={!formData.personal}
+                      onChange={() => update('personal', false)}
+                      className="mt-1 h-4 w-4 border-dark-border bg-dark-card text-primary focus:ring-2 focus:ring-primary focus:ring-offset-0"
+                    />
+                    <span>
+                      <span className="block text-sm font-medium text-white">团队漏洞</span>
+                      <span className="block text-xs text-gray-500">提交到当前团队，可指派团队成员</span>
+                    </span>
+                  </label>
+                </div>
+              </fieldset>
             )}
 
             <div>

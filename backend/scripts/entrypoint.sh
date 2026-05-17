@@ -26,8 +26,12 @@ if python manage.py showmigrations --plan 2>/dev/null | grep -q "\[ \]"; then
     python manage.py loaddata website/fixtures/initial_data.json 2>/dev/null || true
     echo "Creating superuser..."
     python manage.py initsuperuser 2>/dev/null || true
-    echo "Collecting static files..."
-    python manage.py collectstatic --noinput 2>/dev/null || true
+    if [ "$DEBUG" = "True" ] || [ "$DEBUG" = "true" ] || [ "$DEBUG" = "1" ]; then
+        echo "Skipping collectstatic in DEBUG mode."
+    else
+        echo "Collecting static files..."
+        python manage.py collectstatic --noinput 2>/dev/null || true
+    fi
 else
     echo "All migrations already applied."
 fi

@@ -197,10 +197,14 @@ class IPRestrictMiddleware:
         ip = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR", "")
         agent = request.META.get("HTTP_USER_AGENT", "").strip()
 
-        # Check cache for blocked items
-        blocked_ips = await sync_to_async(self.blocked_ips)()
-        blocked_ip_network = await sync_to_async(self.blocked_ip_network)()
-        blocked_agents = await sync_to_async(self.blocked_agents)()
+        try:
+            # Check cache for blocked items
+            blocked_ips = await sync_to_async(self.blocked_ips)()
+            blocked_ip_network = await sync_to_async(self.blocked_ip_network)()
+            blocked_agents = await sync_to_async(self.blocked_agents)()
+        except Exception:
+            logger.exception("Skipping IP restriction because blocklist lookup failed")
+            return await self.get_response(request)
 
         # Check if IP is blocked directly
         if await sync_to_async(self.ip_in_ips)(ip, blocked_ips):
@@ -237,10 +241,14 @@ class IPRestrictMiddleware:
         ip = request.META.get("HTTP_X_FORWARDED_FOR", "").split(",")[0].strip() or request.META.get("REMOTE_ADDR", "")
         agent = request.META.get("HTTP_USER_AGENT", "").strip()
 
-        # Check cache for blocked items
-        blocked_ips = self.blocked_ips()
-        blocked_ip_network = self.blocked_ip_network()
-        blocked_agents = self.blocked_agents()
+        try:
+            # Check cache for blocked items
+            blocked_ips = self.blocked_ips()
+            blocked_ip_network = self.blocked_ip_network()
+            blocked_agents = self.blocked_agents()
+        except Exception:
+            logger.exception("Skipping IP restriction because blocklist lookup failed")
+            return self.get_response(request)
 
         # Check if IP is blocked directly
         if self.ip_in_ips(ip, blocked_ips):
