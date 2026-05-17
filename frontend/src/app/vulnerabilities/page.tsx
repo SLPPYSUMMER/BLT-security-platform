@@ -22,6 +22,7 @@ export default function VulnerabilitiesPage() {
   const [userTeams, setUserTeams] = useState<any[]>([]);  // [单团队模式]
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set<string>());  // 选中的漏洞ID
   const [batchDeleting, setBatchDeleting] = useState(false);  // 批量删除状态
+  const [selectAllMode, setSelectAllMode] = useState(false);  // 跨页全选模式
   const [sortBy, setSortBy] = useState('created_at');
   const [sortOrder, setSortOrder] = useState('desc');
   const [perPage, setPerPage] = useState(20);
@@ -69,6 +70,7 @@ export default function VulnerabilitiesPage() {
     try {
       await reportsApi.delete(vulnId);
       setSelectedIds(prev => { const next = new Set(prev); next.delete(vulnId); return next; });
+      setSelectAllMode(false);
       fetchReports();
     } catch (err: any) {
       alert(err.message || '删除失败');
@@ -87,6 +89,7 @@ export default function VulnerabilitiesPage() {
       const result = await reportsApi.batchDelete(Array.from(selectedIds));
       alert(result.message);
       setSelectedIds(new Set());
+      setSelectAllMode(false);
       fetchReports();
     } catch (err: any) {
       alert(err.message || '批量删除失败');
@@ -95,14 +98,47 @@ export default function VulnerabilitiesPage() {
     }
   };
 
-  // 切换全选
+  const currentPageAllSelected = reports.length > 0 && reports.every(r => selectedIds.has(r.vuln_id));
+  const currentPageSelectedCount = reports.filter(r => selectedIds.has(r.vuln_id)).length;
+
+  // 切换当前页全选
   const toggleSelectAll = () => {
-    if (selectedIds.size === reports.length && reports.length > 0) {
+    if (currentPageAllSelected || selectAllMode) {
       setSelectedIds(new Set());
+      setSelectAllMode(false);
     } else {
       setSelectedIds(new Set(reports.map(r => r.vuln_id)));
     }
   };
+
+  // 跨页全选：分批拉取所有页面的 ID
+  const handleSelectAllPages = async () => {
+    try {
+      const batchSize = 100;
+      const allIds: string[] = [];
+      const totalPages = Math.ceil(total / batchSize);
+      for (let p = 1; p <= totalPages; p++) {
+        const params: Record<string, string> = { page: String(p), per_page: String(batchSize) };
+        if (severityFilter !== 'all') params.severity = severityFilter;
+        if (statusFilter !== 'all') params.status = statusFilter;
+        if (searchTerm) params.search = searchTerm;
+        if (dataSource !== 'all') params.data_source = dataSource;
+        const data = await reportApi.list(params);
+        const ids = (Array.isArray(data.items) ? data.items : []).map((r: any) => r.vuln_id);
+        allIds.push(...ids);
+      }
+      setSelectedIds(new Set(allIds));
+      setSelectAllMode(true);
+    } catch (err: any) {
+      alert('获取全部漏洞列表失败: ' + (err.message || '网络错误'));
+    }
+  };
+
+  // 翻页 / 切换筛选条件时清除选中（跨页全选模式下也清除，因为数据范围变了）
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setSelectAllMode(false);
+  }, [page, perPage, severityFilter, statusFilter, dataSource, searchTerm]);
 
   return (
     <div className="min-h-screen bg-dark-bg">
@@ -150,11 +186,17 @@ export default function VulnerabilitiesPage() {
               </select>
             </div>
             <div className="flex items-center space-x-2">
+              {currentPageAllSelected && !selectAllMode && total > reports.length && (
+                <button onClick={handleSelectAllPages}
+                  className="px-3 py-2.5 bg-primary/10 border border-primary/30 text-primary text-sm font-medium rounded-lg hover:bg-primary/20 transition-all whitespace-nowrap">
+                  选择全部 {total} 个漏洞
+                </button>
+              )}
               {selectedIds.size > 0 && (
                 <button onClick={handleBatchDelete} disabled={batchDeleting}
                   className="px-4 py-2.5 bg-red-500/20 border border-red-500/50 text-red-400 font-medium rounded-lg hover:bg-red-500/30 transition-all flex items-center space-x-2 disabled:opacity-50">
                   <Trash2 className="w-4 h-4" />
-                  <span>{batchDeleting ? '删除中...' : `批量删除 (${selectedIds.size})`}</span>
+                  <span>{batchDeleting ? '删除中...' : `批量删除 (${selectAllMode ? '全部 ' : ''}${selectedIds.size})`}</span>
                 </button>
               )}
               <button onClick={() => router.push('/vulnerabilities/report')}
@@ -197,8 +239,8 @@ export default function VulnerabilitiesPage() {
             <table className="w-full min-w-[900px]">
               <thead>
                 <tr className="border-b border-dark-border">
-                  <th className="px-4 py-4 w-10">
-                    <input type="checkbox" checked={selectedIds.size === reports.length && reports.length > 0}
+                  <th className="px-3 py-4 w-10">
+                    <input type="checkbox" checked={currentPageAllSelected || selectAllMode}
                       onChange={toggleSelectAll} className="rounded bg-dark-bg border-dark-border accent-primary" />
                   </th>
                   <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">漏洞编号</th>

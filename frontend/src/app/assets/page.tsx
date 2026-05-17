@@ -36,6 +36,8 @@ export default function AssetsPage() {
   const [dataSource, setDataSource] = useState<'all' | 'personal' | 'team'>('all');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());  // 选中的资产ID
   const [batchDeleting, setBatchDeleting] = useState(false);  // 批量删除状态
+  const [selectAllMode, setSelectAllMode] = useState(false);
+  const allUrlsRef = useRef<Map<number, string>>(new Map());  // 跨页全选时的 id→url 映射
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(0);
@@ -97,6 +99,7 @@ export default function AssetsPage() {
     try {
       await assetsApi.delete(target);
       setSelectedIds(prev => { const next = new Set(prev); next.delete(synId); return next; });
+      setSelectAllMode(false);
       fetchAssets();
     } catch (err: any) {
       alert(err.message || '删除失败');
@@ -112,10 +115,16 @@ export default function AssetsPage() {
     if (!confirm(`确定要删除选中的 ${selectedIds.size} 个资产吗？`)) return;
     setBatchDeleting(true);
     try {
-      const targets = filteredAssets.filter(a => selectedIds.has(a.id)).map(a => a.url);
+      let targets: string[];
+      if (selectAllMode) {
+        targets = Array.from(selectedIds).map(id => allUrlsRef.current.get(id)).filter(Boolean) as string[];
+      } else {
+        targets = filteredAssets.filter(a => selectedIds.has(a.id)).map(a => a.url);
+      }
       const result = await assetsApi.batchDelete(targets);
       alert(result.message);
       setSelectedIds(new Set());
+      setSelectAllMode(false);
       fetchAssets();
     } catch (err: any) {
       alert(err.message || '批量删除失败');
@@ -125,14 +134,45 @@ export default function AssetsPage() {
   };
 
   // 切换全选（仅可选有实际资产的条目）
+  const deletableAssets = filteredAssets.filter(a => (a.sub_assets || []).length > 0);
+  const currentPageAllSelected = deletableAssets.length > 0 && deletableAssets.every(a => selectedIds.has(a.id));
+
   const toggleSelectAll = () => {
-    const deletable = filteredAssets.filter(a => (a.sub_assets || []).length > 0);
-    if (selectedIds.size === deletable.length && deletable.length > 0) {
+    if (currentPageAllSelected || selectAllMode) {
       setSelectedIds(new Set());
+      setSelectAllMode(false);
     } else {
-      setSelectedIds(new Set(deletable.map(a => a.id)));
+      setSelectedIds(new Set(deletableAssets.map(a => a.id)));
     }
   };
+
+  const handleSelectAllPages = async () => {
+    try {
+      const batchSize = 100;
+      const allItems: any[] = [];
+      const totalPages = Math.ceil(total / batchSize);
+      for (let p = 1; p <= totalPages; p++) {
+        const params: Record<string, string> = { page: String(p), per_page: String(batchSize) };
+        if (dataSource !== 'all') params.data_source = dataSource;
+        const data = await assetsApi.list(params);
+        const items = Array.isArray(data.items) ? data.items : [];
+        allItems.push(...items);
+      }
+      const deletableItems = allItems.filter((a: any) => (a.sub_assets || []).length > 0);
+      const urlMap = new Map<number, string>();
+      deletableItems.forEach((a: any) => { if (a.url) urlMap.set(a.id, a.url); });
+      allUrlsRef.current = urlMap;
+      setSelectedIds(new Set(deletableItems.map((a: any) => a.id)));
+      setSelectAllMode(true);
+    } catch (err: any) {
+      alert('获取全部资产列表失败: ' + (err.message || '网络错误'));
+    }
+  };
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setSelectAllMode(false);
+  }, [page, perPage, selectedType, selectedStatus, searchQuery, dataSource]);
 
   if (loading) {
     return (
@@ -217,11 +257,17 @@ export default function AssetsPage() {
                 </select>
               </div>
               <div className="flex items-center space-x-3">
+                {currentPageAllSelected && !selectAllMode && total > deletableAssets.length && (
+                  <button onClick={handleSelectAllPages}
+                    className="px-3 py-2 bg-primary/10 border border-primary/30 text-primary text-sm font-medium rounded-lg hover:bg-primary/20 transition-all whitespace-nowrap">
+                    选择全部 {total} 个资产
+                  </button>
+                )}
                 {selectedIds.size > 0 && (
                   <button onClick={handleBatchDelete} disabled={batchDeleting}
                     className="flex items-center space-x-2 px-4 py-2 bg-red-500/20 border border-red-500/50 text-red-400 rounded-lg hover:bg-red-500/30 transition-all disabled:opacity-50">
                     <Trash2 className="w-4 h-4" />
-                    <span className="text-sm">{batchDeleting ? '删除中...' : `批量删除 (${selectedIds.size})`}</span>
+                    <span className="text-sm">{batchDeleting ? '删除中...' : `批量删除 (${selectAllMode ? '全部 ' : ''}${selectedIds.size})`}</span>
                   </button>
                 )}
                 <button onClick={fetchAssets} className="flex items-center space-x-2 px-4 py-2 bg-dark-hover text-white rounded-lg hover:bg-primary transition-colors">
@@ -263,7 +309,7 @@ export default function AssetsPage() {
               <thead className="bg-dark-bg/50">
                 <tr>
                   <th className="w-10 px-3 py-4 whitespace-nowrap">
-                    <input type="checkbox" checked={(selectedIds.size === filteredAssets.filter(a => (a.sub_assets || []).length > 0).length) && filteredAssets.some(a => (a.sub_assets || []).length > 0)}
+                    <input type="checkbox" checked={currentPageAllSelected || selectAllMode}
                       onChange={toggleSelectAll} className="rounded bg-dark-bg border-dark-border accent-primary" />
                   </th>
                   <th className="px-3 py-4 text-left text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap">资产信息</th>

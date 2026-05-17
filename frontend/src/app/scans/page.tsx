@@ -41,6 +41,7 @@ export default function ScansPage() {
   const [statusFilter, setStatusFilter] = useState('');
   const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
   const [batchDeleting, setBatchDeleting] = useState(false);
+  const [selectAllMode, setSelectAllMode] = useState(false);
   const [refreshing, setRefreshing] = useState(false);  // 后台刷新状态（不显示loading）
   const [dataSource, setDataSource] = useState<'all' | 'personal' | 'team'>('all');
   // 创建任务时的身份选择
@@ -194,7 +195,8 @@ export default function ScansPage() {
       console.log('✅ 删除成功:', response);
       
       setSelectedIds(prev => { const next = new Set(prev); next.delete(id); return next; });
-      
+      setSelectAllMode(false);
+
       alert(`✅ 任务 #${id} 已成功删除`);
       fetchScans();
     } catch (err: any) {
@@ -245,13 +247,41 @@ export default function ScansPage() {
     });
   };
 
+  const currentPageAllSelected = scans.length > 0 && scans.every(s => selectedIds.has(s.id));
+
   const selectAll = () => {
-    if (selectedIds.size === scans.length) {
+    if (currentPageAllSelected || selectAllMode) {
       setSelectedIds(new Set());
+      setSelectAllMode(false);
     } else {
       setSelectedIds(new Set(scans.map(s => s.id)));
     }
   };
+
+  const handleSelectAllPages = async () => {
+    try {
+      const batchSize = 100;
+      const allIds: number[] = [];
+      const totalPages = Math.ceil(total / batchSize);
+      for (let p = 1; p <= totalPages; p++) {
+        const params: Record<string, string | number> = { page: p, per_page: batchSize };
+        if (statusFilter) params.status = statusFilter;
+        if (dataSource !== 'all') params.data_source = dataSource;
+        const data = await scansApi.list(params);
+        const ids = (Array.isArray(data.items) ? data.items : []).map((s: any) => s.id);
+        allIds.push(...ids);
+      }
+      setSelectedIds(new Set(allIds));
+      setSelectAllMode(true);
+    } catch (err: any) {
+      alert('获取全部任务列表失败: ' + (err.message || '网络错误'));
+    }
+  };
+
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setSelectAllMode(false);
+  }, [page, perPage, statusFilter, dataSource]);
 
   const handleBatchDelete = async () => {
     if (selectedIds.size === 0) {
@@ -265,6 +295,7 @@ export default function ScansPage() {
       const result = await scansApi.batchDelete(Array.from(selectedIds));
       alert(result.message || `成功删除 ${result.deleted} 个任务`);
       setSelectedIds(new Set());
+      setSelectAllMode(false);
       fetchScans();
     } catch (err: any) {
       alert(err.message || '批量删除失败');
@@ -561,11 +592,17 @@ export default function ScansPage() {
                     </button>
                   ))}
                 </div>
+                {currentPageAllSelected && !selectAllMode && total > scans.length && (
+                  <button onClick={handleSelectAllPages}
+                    className="px-3 py-2 bg-primary/10 border border-primary/30 text-primary text-sm font-medium rounded-lg hover:bg-primary/20 transition-all whitespace-nowrap">
+                    选择全部 {total} 个任务
+                  </button>
+                )}
                 {selectedIds.size > 0 && (
                   <button onClick={handleBatchDelete} disabled={batchDeleting}
                     className="px-4 py-2 bg-red-500/20 border border-red-500/50 text-red-400 rounded-lg hover:bg-red-500/30 transition-all flex items-center space-x-2 text-sm font-medium disabled:opacity-50">
                     <Trash2 className="w-4 h-4" />
-                    <span>{batchDeleting ? '删除中...' : `批量删除 (${selectedIds.size})`}</span>
+                    <span>{batchDeleting ? '删除中...' : `批量删除 (${selectAllMode ? '全部 ' : ''}${selectedIds.size})`}</span>
                   </button>
                 )}
               </div>
@@ -585,7 +622,7 @@ export default function ScansPage() {
               <thead>
                 <tr className="border-b border-dark-border">
                   <th className="text-left px-3 py-4 text-xs font-medium text-gray-400 uppercase tracking-wider whitespace-nowrap w-10">
-                    <input type="checkbox" checked={selectedIds.size === scans.length && scans.length > 0}
+                    <input type="checkbox" checked={currentPageAllSelected || selectAllMode}
                       onChange={selectAll}
                       className="rounded bg-dark-bg border-dark-border accent-primary" />
                   </th>
