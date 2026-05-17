@@ -1248,6 +1248,18 @@ def transition_status(request: HttpRequest, vuln_id: str, payload: StatusTransit
 
     action_config = valid_actions[payload.action]
 
+    # 个人漏洞自动分派：如果个人报告状态为待分派且操作者是上报人，自动分派并转为处理中
+    # 兼容扫描器同步的个人漏洞（它们没有经过 create_report 的自动分派逻辑）
+    if (
+        payload.action == 'submit_fix'
+        and report.team is None
+        and report.status == Report.Status.PENDING
+        and report.reporter == request.user
+    ):
+        report.assignee = request.user
+        report.status = Report.Status.PROCESSING
+        report.save()
+
     if report.status not in action_config['from_status']:
         current_status_display = report.get_status_display()
         allowed_from = [Report(s=s).get_status_display() for s in action_config['from_status']]

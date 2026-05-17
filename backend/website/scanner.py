@@ -861,13 +861,16 @@ def _save_findings(findings: List[Dict], task, project, target: str):
     """保存漏洞发现到数据库"""
     from website.models import Report
     
+    # 个人扫描：自动指派处理人为扫描发起者，状态设为处理中（与手动上报行为一致）
+    is_personal = task.team is None
     for finding in findings[:50]:  # 限制最多50个
         Report.objects.create(
             title=finding["title"][:255],
             description=finding["description"][:2000] or "Nettacker 扫描发现",
             severity=finding.get("severity", "medium"),
-            status=Report.Status.PENDING,
+            status=Report.Status.PROCESSING if is_personal else Report.Status.PENDING,
             reporter=task.created_by,
+            assignee=task.created_by if is_personal else None,
             project=project,
             team=task.team,
             affected_url=finding.get("target", target),
@@ -886,6 +889,7 @@ def _get_or_create_default_project(Organization, Project):
     
     default_project = Project.objects.create(
         name="默认扫描项目",
+        description="系统自动创建的默认项目，用于托管扫描发现的漏洞",
         slug="default-scan-project",
         organization=default_org,
         status="production"
