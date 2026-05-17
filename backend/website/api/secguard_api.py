@@ -93,14 +93,14 @@ class UserSchema(BaseModel):
 
 
 class ReportCreateSchema(BaseModel):
-    title: str = Field(..., description="漏洞标题")
+    title: str = Field(..., max_length=255, description="漏洞标题")
     description: str = Field(..., description="漏洞详细描述")
     severity: str = Field("medium", description="严重程度: critical/high/medium/low")
     project_id: int = Field(..., description="所属项目ID")
     cve_id: Optional[str] = Field(None, description="CVE编号（可选）")
     affected_url: Optional[str] = Field(None, description="受影响的URL")
     reproduction_steps: Optional[str] = Field(None, description="复现步骤")
-    impact_scope: Optional[str] = Field(None, description="影响范围")
+    impact_scope: str = Field(..., description="影响范围")
     assignee_id: Optional[int] = Field(None, description="指派处理人ID")
     personal: bool = Field(False, description="以个人身份提交（不关联团队）")
 
@@ -116,6 +116,12 @@ class ReportCreateSchema(BaseModel):
         if v and UTILS_AVAILABLE:
             return rebuild_safe_url(v) if rebuild_safe_url else v
         return v
+
+    @validator('impact_scope')
+    def validate_impact_scope(cls, v):
+        if not v or not v.strip():
+            raise HttpError(400, "影响范围为必填项")
+        return v.strip()
 
 
 class ReportDeleteSchema(BaseModel):
@@ -1877,35 +1883,43 @@ def cancel_scan_api(request: HttpRequest, scan_id: int):
     """取消正在运行的扫描任务"""
     if not request.user.is_authenticated:
         raise HttpError(400, "请先登录")
-    
-    task = get_object_or_404(ScanTask, id=scan_id)
-    
-    # 权限检查
-    if not (request.user.is_staff or task.created_by == request.user):
-        raise HttpError(403, "无权取消此任务")
-    
-    # 只能取消运行中的任务
-    if task.status != ScanTask.Status.RUNNING:
-        raise HttpError(400, f"当前状态为 '{task.get_status_display()}'，无法取消")
-    
-    from website.scanner import cancel_scan as cancel_scan_impl
-    
-    result = cancel_scan_impl(scan_id)
-    
-    if result['success']:
-        # 无论进程是否存在，都标记为已取消（处理僵尸任务）
-        task.status = ScanTask.Status.CANCELLED
-        task.finished_at = datetime.now()
-        task.save(update_fields=["status", "finished_at"])
-        
-        return {
-            "success": True,
-            "message": f"任务 '{task.name}' 已取消",
-            "status": "cancelled",
-            "detail": result['message']  # 提供详细信息
-        }
-    else:
-        raise HttpError(500, result.get('message', '取消失败'))
+
+    from django.db import transaction
+
+    with transaction.atomic():
+        task = ScanTask.objects.select_for_update().get(id=scan_id)
+
+        # 权限检查
+        if not (request.user.is_staff or task.created_by == request.user):
+            raise HttpError(403, "无权取消此任务")
+
+        # 只能取消运行中的任务
+        if task.status != ScanTask.Status.RUNNING:
+            raise HttpError(400, f"当前状态为 '{task.get_status_display()}'，无法取消")
+
+        # 保存当前进度（防止被后续的100%覆盖）
+        current_progress = task.progress
+
+        from website.scanner import cancel_scan as cancel_scan_impl
+
+        result = cancel_scan_impl(scan_id)
+
+        if result['success']:
+            # 标记为已取消，并锁定进度值
+            task.status = ScanTask.Status.CANCELLED
+            task.finished_at = datetime.now()
+            task.progress = current_progress  # 保持当前进度，不更新为100%
+            task.save(update_fields=["status", "finished_at", "progress"])
+
+            return {
+                "success": True,
+                "message": f"任务 '{task.name}' 已取消",
+                "status": "cancelled",
+                "progress": current_progress,  # 返回实际进度
+                "detail": result['message']
+            }
+        else:
+            raise HttpError(500, result.get('message', '取消失败'))
 
 
 @router.post("/scans/{scan_id}/retry")

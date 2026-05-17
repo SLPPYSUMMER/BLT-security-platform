@@ -171,16 +171,21 @@ export default function TeamPage() {
               </div>
             ))}
           </div>
-          {(adminData?.users_without_team || []).length > 0 && (
-            <div className="bg-dark-card border border-dark-border rounded-xl p-6">
-              <h3 className="text-lg font-semibold text-white mb-4">无团队用户 ({adminData.users_without_team.length})</h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-                {adminData.users_without_team.map((u: any) => (
-                  <div key={u.id} className="p-3 bg-dark-bg rounded-lg"><p className="text-sm text-white">{u.username}</p><p className="text-xs text-gray-500">{u.email || '—'}{u.is_staff ? ' · 管理员' : ''}</p></div>
-                ))}
+          {(() => {
+            const filteredUsers = (adminData?.users_without_team || []).filter(
+              (u: any) => !['anonymous', 'Anonymous'].includes(u.username)
+            );
+            return filteredUsers.length > 0 && (
+              <div className="bg-dark-card border border-dark-border rounded-xl p-6">
+                <h3 className="text-lg font-semibold text-white mb-4">无团队用户 ({filteredUsers.length})</h3>
+                <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                  {filteredUsers.map((u: any) => (
+                    <div key={u.id} className="p-3 bg-dark-bg rounded-lg"><p className="text-sm text-white">{u.username}</p><p className="text-xs text-gray-500">{u.email || '—'}{u.is_staff ? ' · 管理员' : ''}</p></div>
+                  ))}
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </main>
       </div></div>
     );
