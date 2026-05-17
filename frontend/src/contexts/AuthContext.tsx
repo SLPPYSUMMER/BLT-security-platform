@@ -6,6 +6,7 @@ import { authApi } from '@/services/api';
 interface User {
   id: number;
   name: string;
+  username: string;
   email: string;
   role: string;
   raw_role: string;
@@ -44,7 +45,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const buildUser = (data: any): User => ({
     id: data.user_id || data.id,
-    name: data.username,
+    name: data.username || data.name || '',
+    username: data.username || '',
     email: data.email || '',
     role: roleLabel(data.role, data.is_staff),
     raw_role: data.role || '',
